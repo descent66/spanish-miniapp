@@ -1,0 +1,1396 @@
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/Inter-Medium.woff2") format("woff2"); ascent-override: 88%; descent-override: 33%; line-gap-override: 0%; }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/Inter-SemiBold.woff2") format("woff2"); ascent-override: 88%; descent-override: 33%; line-gap-override: 0%; }
+/* Inter: метрики по умолчанию (ascent 96.9%, descent 24.1%) ставят строчные буквы ниже середины строки. Сумма та же (121%), но базовая линия
+   поднята на ~9% размера шрифта: середина высоты строчных (x-height) теперь точно по центру кнопок, «пилюль» и карточек. Для цифр и заглавных
+   (они, наоборот, оказались бы выше центра) — второе имя шрифта «Inter Fig» с обычными метриками. */
+@font-face { font-family: "Inter Fig"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/Inter-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Inter Fig"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/Inter-SemiBold.woff2") format("woff2"); }
+:root {
+  --bg: #05060d; --fg: #f4f6ff; --muted: #8e93ad; --line: rgba(255, 255, 255, .09);
+  --bar-gap: calc(max(var(--tg-safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)) * .5 + 2px);
+  --ok: #5fd08a; --bad: #ff7b7b; --gold: #ffd24a;
+  --glass: linear-gradient(145deg, rgba(255, 255, 255, .11), rgba(18, 18, 26, .72) 55%, rgba(10, 10, 16, .8));
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--fg);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  font-weight: 500; -webkit-font-smoothing: antialiased; letter-spacing: -.01em; }
+body { min-height: 100dvh; display: flex; justify-content: center; }
+/* Светлое пятно сверху — отдельный слой, закреплённый на экране (размер = экран). Раньше это был фон body с background-attachment: fixed:
+   телефоны его не поддерживают, пятно растягивалось на всю длину страницы, и на длинном «Словаре» весь фон и стеклянные кнопки светлели.
+   Слой лежит под фоном «Molten Metal» и содержимым (тот же z-index 0, но раньше по порядку). */
+body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(120% 55% at 75% -8%, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .13) 38%, transparent 72%),
+    radial-gradient(80% 40% at 5% 0%, rgba(255, 255, 255, .12) 0%, transparent 70%); }
+/* Полос прокрутки в приложении нет нигде (просьба пользователя): листается пальцем, колёсиком, тачпадом. Заодно ушло дёрганье: в длинном «Словаре» на компьютере
+   появлялась полоса, всё сужалось на 15 px и переключатель разделов прыгал. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* touch-action: pan-y — вертикальная прокрутка работает, а горизонтальные свайпы (смена вкладки) получает приложение;
+   текст не выделяется при протягивании мышью (поле ввода — исключение) */
+#views { width: 100%; max-width: 520px; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+input { -webkit-user-select: text; user-select: text; }
+.view { min-height: 100dvh; padding: 14px 16px calc(104px + var(--bar-gap));
+  display: flex; flex-direction: column; gap: 12px; }
+.view h1 { font-size: 28px; font-weight: 600; margin: 8px 2px 2px; }
+
+.row { display: flex; align-items: center; gap: 10px; }
+.row.wrap { flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.grow { flex: 1; }
+
+/* стеклянная карточка */
+.glass { background: var(--glass); border: 1px solid var(--line); border-radius: 26px; padding: 14px 16px 18px;
+  display: flex; flex-direction: column; gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 10px 40px rgba(0, 0, 0, .35);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.top { justify-content: space-between; min-height: 36px; }
+#tag { flex: 1; font-size: 14px; }
+
+.icon { background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-radius: 14px; color: var(--muted);
+  width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; cursor: pointer; }
+#favBtn.on { color: var(--gold); }
+/* заливка закладки: жёлтая закладка растёт из центра внутри контура с лёгким отскоком (instant — без анимации при смене карточки);
+   у заполненной — лёгкое тёплое свечение, как у огонька в шапке (.flame) */
+#favBtn svg { transition: filter .4s ease; }
+#favBtn.on svg { filter: drop-shadow(0 0 5px rgba(255, 170, 40, .6)); }
+#favBtn .mark-fill { fill: var(--gold); stroke: var(--gold); opacity: 0; transform: scale(0);
+  transform-box: fill-box; transform-origin: center;
+  transition: transform .32s cubic-bezier(.4, 0, .2, 1), opacity .32s ease; }       /* убирание: плавно сжимается, без отскока */
+#favBtn.on .mark-fill { opacity: 1; transform: scale(1); transition: transform .5s cubic-bezier(.3, 1.45, .5, 1), opacity .2s ease; }  /* добавление: с отскоком */
+#favBtn.instant .mark-fill, #favBtn.instant svg { transition: none; }
+@media (prefers-reduced-motion: reduce) { #favBtn .mark-fill { transition: opacity .2s ease; transform: none; } #favBtn svg { transition: none; } }
+
+#prompt { font-size: 30px; font-weight: 600; line-height: 1.3; min-height: 72px; padding: 14px 2px 4px; overflow-wrap: anywhere; }
+
+/* кнопки: синие «пилюли» со свечением (первичные) и стеклянные (остальные) */
+.btn { border: 1px solid var(--line); border-radius: 999px; padding: 16px 24px; font-size: 18px; font-weight: 600; cursor: pointer;
+  white-space: nowrap; color: var(--fg); display: inline-grid; place-items: center;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10); transition: transform .08s, filter .15s; }
+.btn.primary { border-color: rgba(255, 255, 255, .8); color: #0b0c12;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 26px rgba(255, 255, 255, .45), 0 6px 18px rgba(0, 0, 0, .5); }
+.btn.wide { width: 100%; padding: 19px 24px; font-size: 21px; }
+
+/* всплывающее окно: перенос SwipeToast.css (React Bits) 1 в 1; изменена только кнопка «Отменить» (стиль приложения) */
+.swipe-toast {
+  --st-bg: #27272a;
+  --st-ink: #f5f5f5;
+  --st-fuse: #ffd24a;   /* полоска времени — жёлтая, как закладка и кубок (было белое) */
+  --st-fuse-h: 2px;
+  --st-w: 356px;
+  --st-radius: 26px;
+  --st-slide: 400ms;
+  --st-offset: 32px;
+  --st-z: 40;
+  --st-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  display: grid;
+  grid-template-rows: 1fr;
+  position: fixed;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  bottom: calc(var(--st-offset) + env(safe-area-inset-bottom, 0px));
+  z-index: var(--st-z);
+  width: min(var(--st-w), calc(100vw - 2 * var(--st-offset)));
+  color: var(--st-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+  .swipe-toast { --st-offset: 16px; }
+}
+
+.swipe-toast__gate { min-height: 0; }
+
+.swipe-toast__lift {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    transform var(--st-slide) var(--st-ease-out),
+    opacity calc(var(--st-slide) * 0.6) ease;
+}
+
+.swipe-toast[data-mounted='false'] .swipe-toast__lift {
+  opacity: 0;
+  transform: translateY(100%);
+}
+
+.swipe-toast[data-phase='closing'] .swipe-toast__lift {
+  opacity: 0;
+  transform: translateY(100%);
+  transition:
+    transform calc(var(--st-slide) * 0.7) var(--st-ease-out),
+    opacity calc(var(--st-slide) * 0.5) ease;
+}
+
+.swipe-toast[data-phase='gone'] .swipe-toast__lift {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(100%);
+}
+
+.swipe-toast[data-instant] .swipe-toast__lift { transition-duration: 0s; }
+
+.swipe-toast__card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--st-radius);
+  /* вид самой панели — как нижняя панель приложения (#bar): тёмное стекло, тонкая светлая кромка, блик сверху, размытие */
+  background: linear-gradient(180deg, rgba(44, 44, 58, .78), rgba(10, 10, 16, .9));
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 10px 40px rgba(0, 0, 0, .55);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.swipe-toast__card[data-swiping] { cursor: grabbing; }
+
+.swipe-toast__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.swipe-toast__title { font-weight: 500; line-height: 1.5; }
+
+.swipe-toast__desc {
+  color: color-mix(in srgb, var(--st-ink) 66%, transparent);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* кнопка «Отменить»: как активная кнопка нижней панели (.tabbtn.on) — белая заливка растёт от центра, пока окно
+   выезжает, текст темнеет, вокруг белое свечение; размер как у нижних кнопок (высота 58, шрифт 18) */
+.swipe-toast .swipe-toast__action {
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  font-size: 16px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--muted);
+  box-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  transition: color .3s ease, box-shadow .4s ease, transform .08s, filter .15s;
+  touch-action: manipulation;
+}
+.swipe-toast__action::before {
+  content: ""; position: absolute; inset: 0; border-radius: 999px; z-index: -1;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  clip-path: circle(0% at 50% 50%); opacity: 0;
+  transition: clip-path .4s cubic-bezier(.3, .7, .2, 1), opacity .3s ease;
+}
+.swipe-toast[data-mounted='true'][data-phase='open'] .swipe-toast__action {
+  color: #0b0c12;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 22px rgba(255, 255, 255, .45);
+}
+.swipe-toast[data-mounted='true'][data-phase='open'] .swipe-toast__action::before {
+  clip-path: circle(80% at 50% 50%); opacity: 1;
+}
+body.compact2 .swipe-toast .swipe-toast__action { height: 40px; }
+
+/* «фитиль» идёт по нижней кромке карточки и загибается вверх по скруглённым углам (внутренняя тень повторяет контур);
+   сжимается справа налево размером маски (в оригинале — scaleX, но он «сплющивал» бы дугу). Слева полоса сплошная, справа мягко тает. */
+.swipe-toast__fuse {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--st-radius) - 1px);   /* внутри кромки в 1px */
+  box-shadow: inset 0 calc(-1 * var(--st-fuse-h)) 0 0 var(--st-fuse);
+  -webkit-mask: linear-gradient(90deg, #000 0%, #000 70%, transparent 100%) left center / 100% 100% no-repeat;
+  mask: linear-gradient(90deg, #000 0%, #000 70%, transparent 100%) left center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* большой полупрозрачный значок позади текста уведомления (как значки на плитках «Прогресса»: непрозрачность 23%, по центру) */
+.swipe-toast__bg { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; opacity: .23; pointer-events: none; z-index: 0; }
+.swipe-toast__bg svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.swipe-toast__body { position: relative; z-index: 1; }
+.folder .front { transform-box: view-box; transform-origin: 12px 20px; animation: folder-front 3.2s ease-in-out infinite; }
+.folder .paper { animation: folder-paper 3.2s ease-in-out infinite; }
+@keyframes folder-front { 0%, 15%, 85%, 100% { transform: scaleY(1); } 35%, 65% { transform: scaleY(.76); } }
+@keyframes folder-paper { 0%, 15%, 85%, 100% { transform: translateY(0); } 35%, 65% { transform: translateY(-3.2px); } }
+.trophy { transform-box: view-box; transform-origin: 12px 20px; animation: trophy-hop 2.6s ease-in-out infinite; }
+.trophy .shine { animation: trophy-shine 2.6s ease-in-out infinite; }
+@keyframes trophy-hop { 0%, 60%, 100% { transform: translateY(0) scale(1); } 22% { transform: translateY(-1.6px) scale(1.05); } }
+@keyframes trophy-shine { 0%, 100% { opacity: .35; } 25% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .swipe-toast__bg * , .swipe-toast__bg svg { animation: none !important; } }
+
+.swipe-toast[data-fuse='none'] .swipe-toast__fuse { opacity: 0; }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-toast__lift {
+    transform: none !important;
+    transition: opacity 200ms ease;
+  }
+}
+.btn:active { transform: scale(.97); filter: brightness(1.15); }
+.btn svg { display: block; }
+
+#entry { flex: 1; min-width: 0; background: rgba(5, 8, 22, .55); border: 1px solid var(--line); border-radius: 18px;
+  padding: 17px 18px; font-size: 20px; outline: none; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .4); }
+#entry:focus { border-color: #fff; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .4), 0 0 0 3px rgba(255, 255, 255, .22); }
+#entry.ok { border-color: var(--ok); }
+#entry.bad { border-color: var(--bad); }
+
+#status { min-height: 22px; font-size: 15px; }
+#status.ok { color: var(--ok); text-shadow: 0 0 10px rgba(95, 208, 138, .7), 0 0 22px rgba(95, 208, 138, .35); }
+#status.bad { color: var(--bad); text-shadow: 0 0 10px rgba(255, 90, 90, .7), 0 0 22px rgba(255, 90, 90, .35); }
+#answer { font-size: 21px; font-weight: 600; min-height: 24px; overflow-wrap: anywhere; }
+#example { font-size: 15px; line-height: 1.45; min-height: 40px; white-space: pre-line; }
+#actions { min-height: 6px; }
+
+.meta { justify-content: space-between; font-size: 14px; margin-top: auto; padding: 0 6px; }
+#goal.done { color: var(--gold); }
+
+/* закладки и инвентарь */
+.list { display: flex; flex-direction: column; gap: 10px; }
+.item { background: var(--glass); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); }
+.item .txt { flex: 1; min-width: 0; }
+.item .en { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.item .ru { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }
+.item .side { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.item .rm { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 8px; display: grid; place-items: center; }
+/* удаление из закладок: строка уезжает вправо и тает, затем плавно схлопывается, а соседние подтягиваются вверх */
+.item.removing { opacity: 0; transform: translateX(36px) scale(.97); height: 0 !important; padding-top: 0; padding-bottom: 0;
+  margin-bottom: -10px; border-width: 0; overflow: hidden; pointer-events: none;
+  transition: opacity .2s ease, transform .3s cubic-bezier(.4, 0, .2, 1),
+    height .32s cubic-bezier(.4, 0, .2, 1) .08s, padding .32s cubic-bezier(.4, 0, .2, 1) .08s,
+    margin .32s cubic-bezier(.4, 0, .2, 1) .08s, border-width .32s ease .08s; }
+/* списки Инвентаря: «выезд» строк (animlist.js — перенос AnimatedList); до начала анимации строки скрыты, при наведении/нажатии — яркость */
+#invBody[data-animated] .item:not([data-state]) { opacity: 0; }
+@media (hover: hover) { #invBody .item:hover { filter: brightness(1.12); } }
+#invBody .item:active { filter: brightness(.85); }
+.empty { animation: empty-in .35s ease both; }
+@keyframes empty-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .empty { animation: none; } }
+.empty { color: var(--muted); text-align: center; padding: 50px 10px; line-height: 1.7; white-space: pre-line; }
+.stats { background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 16px 18px;
+  line-height: 1.95; font-size: 17px; white-space: pre-line; }
+
+.seg { display: flex; gap: 6px; padding: 4px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line);
+  border-radius: 999px; align-self: stretch; overflow-x: auto; }
+.segbtn { flex: 1; background: none; border: 0; color: var(--muted); padding: 11px 12px; border-radius: 999px; font-size: 15px;
+  font-weight: 600; cursor: pointer; white-space: nowrap; }
+.segbtn.on { color: #0b0c12; background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); box-shadow: 0 0 18px rgba(255, 255, 255, .45); }
+
+/* нижняя панель */
+#bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--bar-gap);
+  width: calc(100% - 16px); max-width: 504px; display: flex; gap: 2px; padding: 7px; z-index: 5;
+  background: linear-gradient(180deg, rgba(44, 44, 58, .78), rgba(10, 10, 16, .9));
+  border: 1px solid var(--line); border-radius: 28px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 10px 40px rgba(0, 0, 0, .55);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.tabbtn { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 2px 9px;
+  background: none; border: 0; border-radius: 20px; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: color .3s ease, box-shadow .4s ease; }
+/* белая заливка: растёт от центра кнопки одновременно со сменой экрана */
+.tabbtn::before { content: ""; position: absolute; inset: 0; border-radius: 20px; z-index: 0;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  clip-path: circle(0% at 50% 50%); opacity: 0; transition: clip-path .4s cubic-bezier(.3, .7, .2, 1), opacity .3s ease; }
+.tabbtn > * { position: relative; z-index: 1; }
+.tabbtn svg { transition: transform .35s cubic-bezier(.2, 0, 0, 1); }
+.tabbtn.on { color: #0b0c12; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 22px rgba(255, 255, 255, .45); }
+.tabbtn.on::before { clip-path: circle(80% at 50% 50%); opacity: 1; }
+.tabbtn.on svg { transform: translateY(-1px) scale(1.08); }
+
+/* поиск, плитки и календарь */
+.search { width: 100%; background: rgba(5, 8, 22, .55); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px;
+  font-size: 17px; outline: none; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .4); }
+.search:focus { border-color: #fff; }
+.panel { background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); display: flex; flex-direction: column; gap: 14px; }
+.panel .big { font-size: 22px; font-weight: 600; }
+.panel p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile { background: var(--glass); border: 1px solid var(--line); border-radius: 20px; padding: 14px 10px; text-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); }
+.tile b { display: block; font-size: 26px; font-weight: 600; }
+.tile > span { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.tile.gold b { color: var(--gold); }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; font-size: 14px; }
+.cal .wd { color: var(--muted); font-size: 12px; padding-bottom: 2px; }
+.cal .d { aspect-ratio: 1; display: grid; place-items: center; border-radius: 12px; color: var(--muted);
+  border: 1px solid transparent; }
+.cal .d.some { border-color: rgba(255, 255, 255, .4); color: var(--fg); }
+.cal .d.goal { background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); color: #0b0c12; box-shadow: 0 0 14px rgba(255, 255, 255, .45); }
+.cal .d.today { outline: 2px solid rgba(255, 255, 255, .55); outline-offset: 1px; }
+.calhead { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 600; }
+.calhead button { background: none; border: 0; color: var(--fg); padding: 8px 14px; cursor: pointer; display: grid; place-items: center; }
+
+/* нижний ряд кнопок на узком экране */
+.nav { gap: 8px; }
+.nav .btn { padding-left: 14px; padding-right: 14px; }
+.nav #nextBtn { padding-left: 10px; padding-right: 10px; }
+#checkBtn { margin-top: 8px; }   /* «Проверить» чуть ниже поля ответа */
+.nav #showBtn { font-size: 17px; }
+
+/* шапка: цель дня и серия */
+.hdr { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 22px;
+  background: var(--glass); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.goalbox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.goaltext { font-size: 15px; display: flex; gap: 4px; align-items: baseline; }
+/* числа в шапке (цель дня, серия) — чуть спокойнее: тоньше, на ~22% приглушены, золото мягче */
+.goaltext b { font-size: 18px; font-weight: 500; color: rgba(244, 246, 255, .78); }
+/* цель выполнена: почти белое число с еле заметным тёплым оттенком книзу (градиент сверху вниз, а не слева направо) */
+.goaltext.done b { color: rgba(255, 255, 255, .88);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .96) 25%, rgba(250, 228, 160, .78));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; border-radius: 999px;
+  background: linear-gradient(90deg, #dfe1e6, #fff); box-shadow: 0 0 10px rgba(255, 255, 255, .7); transition: width .3s ease; }
+/* полоска цели дня — в тон числу: слева белая, справа бледное золото, мягкое тёплое свечение (полоска таймера остаётся прежней) */
+.goalbox .track i { background: linear-gradient(90deg, #fff 0%, rgba(255, 244, 214, .98) 45%, rgba(250, 226, 150, .9) 100%);
+  box-shadow: 0 0 10px rgba(255, 232, 170, .45); }
+.chip { display: flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 999px; font-size: 18px;
+  background: rgba(255, 255, 255, .07); border: 1px solid var(--line); }
+.chip b { font-weight: 500; color: var(--muted); }
+.chip.on b { color: rgba(255, 210, 74, .8); }
+.icon.small { width: 46px; height: 46px; border-radius: 16px; }
+
+/* таймер полоской */
+.timer { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.timer .track { flex: 1; height: 5px; }
+.timer .track i { transition: width .25s linear; }
+#countdown { font-size: 14px; min-width: 76px; text-align: right; font-variant-numeric: tabular-nums; transition: color 1s ease, text-shadow 1s ease; }
+/* последние 5 секунд ответа: полоска и цифры плавно краснеют (тот же красный, что у «Неверно»); красный слой проявляется поверх белой полоски */
+.timer .track i { position: relative; }
+.timer .track i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; transition: opacity 1s ease;
+  background: linear-gradient(90deg, #ff9494, var(--bad)); box-shadow: 0 0 10px rgba(255, 90, 90, .7); }
+.timer.urgent .track i::after { opacity: 1; }
+.timer.urgent #countdown { color: var(--bad); text-shadow: 0 0 10px rgba(255, 90, 90, .55); }
+@media (prefers-reduced-motion: reduce) { #countdown, .timer .track i::after { transition-duration: .01s; } }
+
+/* пилюли в карточке */
+#tag { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { padding: 6px 12px; border-radius: 999px; font-size: 13px; line-height: 1.2; white-space: nowrap;
+  background: rgba(255, 255, 255, .08); border: 1px solid var(--line); color: var(--fg); }
+.pill.lvl { border-color: rgba(255, 255, 255, .4); box-shadow: 0 0 10px rgba(255, 255, 255, .18); }
+.pill.mode { color: var(--muted); }
+.pill.rep { padding: 6px 10px; }
+.pill.sess { background: linear-gradient(180deg, #f7f8fa, #c3c6ce); color: #0b0c12; border-color: rgba(255, 255, 255, .8); }
+
+.nav { margin-top: auto; }
+
+/* клавиатура открыта — панель вкладок прячется */
+body.kbd #bar { display: none; }
+body.kbd .view { padding-bottom: 14px; }
+
+/* окно настроек и выбор цели */
+.sheet { position: fixed; inset: 0; z-index: 10; display: flex; justify-content: center; align-items: flex-end;
+  background: rgba(0, 0, 0, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  opacity: 0; transition: opacity .3s ease; }
+.sheet.show { opacity: 1; }
+/* плавное появление: окно выезжает снизу (как окно закладок), при закрытии уезжает чуть быстрее */
+.sheetbox { transform: translateY(100%); transition: transform .3s cubic-bezier(.4, 0, 1, 1); }
+.sheet.show .sheetbox { transform: none; transition-duration: .5s; transition-timing-function: cubic-bezier(.23, 1, .32, 1); }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheetbox, .sheet.show .sheetbox { transition: opacity .2s ease; transform: none; } }
+.sheetbox { width: 100%; max-width: 520px; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; outline: none; display: flex; flex-direction: column; gap: 16px;
+  padding: 22px 18px calc(22px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0;
+  background: var(--glass);                       /* такое же прозрачное стекло, как у карточек (.glass) */
+  border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 -10px 40px rgba(0, 0, 0, .35); }
+.sheetbox h2 { margin: 0; font-size: 24px; font-weight: 600; }
+.sheetbox p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.setrow { display: flex; flex-direction: column; gap: 8px; }
+.setrow label { color: var(--muted); font-size: 14px; }
+.goalpick { display: flex; gap: 10px; }
+.goalpick .btn { flex: 1; flex-direction: column; padding: 18px 8px; font-size: 26px; }
+.goalpick .btn small { display: block; font-size: 12px; font-weight: 500; opacity: .7; margin-top: 4px; }
+
+/* кнопка режимов «что учить» — правый нижний угол карточки; когда выбраны не все виды — подсвечена, как активная вкладка */
+.row.bottom { margin-top: auto; justify-content: flex-end; }
+#modeBtn.on { color: #0b0c12; border-color: rgba(255, 255, 255, .8);
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 18px rgba(255, 255, 255, .4); }
+/* окно выбора видов */
+.kindgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kindgrid .btn { padding: 12px 8px; font-size: 16px; white-space: normal; text-align: center; line-height: 1.2; }
+.kindgrid .btn small { display: block; font-size: 12px; font-weight: 500; opacity: .6; margin-top: 3px; }
+.kindgrid .btn.all { grid-column: 1 / -1; }
+.kindgrid .btn.on { border-color: rgba(255, 255, 255, .8); color: #0b0c12;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 18px rgba(255, 255, 255, .4); }
+body.compact #modeBtn { width: 44px; height: 44px; }
+body.compact2 #modeBtn { width: 40px; height: 40px; border-radius: 14px; }
+
+/* в «Инвентаре» четыре переключателя (Закладки · Трудные · Учу · Выучено) — чуть уже, чтобы поместились без прокрутки */
+#inv .segbtn { padding: 11px 2px; font-size: 14px; min-width: 0; }
+
+/* вкладка «Игры» */
+.gamecard { background: var(--glass); border: 1px solid var(--line); border-radius: 26px; padding: 18px 16px 18px;
+  display: flex; flex-direction: column; gap: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 10px 40px rgba(0, 0, 0, .35);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.gamecard h2 { margin: 0; font-size: 24px; font-weight: 600; }
+.gamecard p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.gamemeta { color: var(--muted); font-size: 13px; }
+.gamehead { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.gamehead .muted:first-child { flex: 1; }
+/* «Выйти» — белый крестик с мягким белым свечением */
+.gamequit { background: none; border: 0; color: #fff; padding: 4px; cursor: pointer; display: grid; place-items: center; }
+.gamequit svg { display: block; stroke-width: 2.2; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .9)) drop-shadow(0 0 9px rgba(255, 255, 255, .55)); }
+.gamequit:active { transform: scale(.92); }
+.qlabel { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.qsentence { font-size: 26px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.blank { display: inline-block; min-width: 56px; padding: 0 10px; margin: 0 2px; border-radius: 12px; text-align: center;
+  border: 1.5px dashed rgba(255, 255, 255, .5); color: rgba(255, 255, 255, .6); }
+.blank.ok { border-style: solid; border-color: var(--ok); color: var(--ok); box-shadow: 0 0 14px rgba(95, 208, 138, .35); }
+.qru { font-size: 15px; line-height: 1.4; }
+.qhint { font-size: 15px; }
+.gameopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.gameopts .btn { padding: 16px 8px; font-size: 20px; }
+.gameopts .btn:disabled { cursor: default; }
+.gameopts .btn.ok { border-color: rgba(95, 208, 138, .9); color: #eafff1;
+  background: linear-gradient(180deg, rgba(95, 208, 138, .38), rgba(95, 208, 138, .16)); box-shadow: 0 0 18px rgba(95, 208, 138, .4); }
+.gameopts .btn.bad { border-color: rgba(255, 123, 123, .9); color: #ffecec;
+  background: linear-gradient(180deg, rgba(255, 123, 123, .34), rgba(255, 123, 123, .14)); box-shadow: 0 0 18px rgba(255, 123, 123, .35); }
+.gameentry { width: 100%; background: rgba(5, 8, 22, .55); border: 1px solid var(--line); border-radius: 18px; padding: 17px 18px;
+  font-size: 20px; outline: none; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .4); }
+.gameentry:focus { border-color: #fff; box-shadow: inset 0 2px 8px rgba(0, 0, 0, .4), 0 0 0 3px rgba(255, 255, 255, .22); }
+.gameentry.ok { border-color: var(--ok); }
+.gameentry.bad { border-color: var(--bad); }
+/* «Диалоги»: пузыри реплик, 4 ответа столбиком, плашка «Запомните» */
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.bubble { max-width: 88%; padding: 10px 15px; border-radius: 20px 20px 20px 6px; font-size: 17px; line-height: 1.35; align-self: flex-start;
+  background: rgba(255, 255, 255, .08); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.bubble.me { align-self: flex-end; border-radius: 20px 20px 6px 20px; background: rgba(255, 255, 255, .15); }
+.bubble small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.3; }
+.bubble.gap { border: 1.5px dashed rgba(255, 255, 255, .5); color: rgba(255, 255, 255, .6); }
+.bubble.gap.ok { border-style: solid; border-color: var(--ok); color: var(--ok); box-shadow: 0 0 14px rgba(95, 208, 138, .35); }
+.bubble.gap.ok small { color: inherit; opacity: .75; }
+.dlgopts { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.dlgopts .btn { padding: 14px 16px; font-size: 17px; line-height: 1.3; white-space: normal; text-align: center; }
+.dlgopts .btn:disabled { cursor: default; }
+.dlgopts .btn.ok { border-color: rgba(95, 208, 138, .9); color: #eafff1;
+  background: linear-gradient(180deg, rgba(95, 208, 138, .38), rgba(95, 208, 138, .16)); box-shadow: 0 0 18px rgba(95, 208, 138, .4); }
+.dlgopts .btn.bad { border-color: rgba(255, 123, 123, .9); color: #ffecec;
+  background: linear-gradient(180deg, rgba(255, 123, 123, .34), rgba(255, 123, 123, .14)); box-shadow: 0 0 18px rgba(255, 123, 123, .35); }
+.qkey { font-size: 15px; line-height: 1.4; padding: 11px 14px; border-radius: 16px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.qkey b { font-weight: 600; }
+.qnote { font-size: 14px; line-height: 1.4; }
+.qfeedback { font-size: 17px; font-weight: 600; }
+.qfeedback.ok { color: var(--ok); text-shadow: 0 0 12px rgba(95, 208, 138, .5); }
+.qfeedback.bad { color: var(--bad); text-shadow: 0 0 12px rgba(255, 123, 123, .5); }
+.gamescore { font-size: 54px; font-weight: 600; line-height: 1.1; }
+
+/* анимированный огонёк */
+.flame-slot { display: inline-flex; align-items: center; }
+.flame { display: block; overflow: visible; stroke: none; filter: drop-shadow(0 0 5px rgba(255, 140, 30, .75)); }
+.flame g { transform-box: view-box; transform-origin: 12px 21.6px; }
+.flame .f1 { animation: flick 1.1s ease-in-out infinite alternate; }
+.flame .f2 { animation: flick 0.8s ease-in-out infinite alternate-reverse; }
+.flame .f3 { animation: flick-core 0.55s ease-in-out infinite alternate; }
+@keyframes flick {
+  0%   { transform: scale(1, 1) rotate(-2deg); }
+  30%  { transform: scale(.94, 1.08) rotate(1.5deg); }
+  60%  { transform: scale(1.04, .95) rotate(-1deg); }
+  100% { transform: scale(.97, 1.06) rotate(2deg); }
+}
+@keyframes flick-core {
+  0%   { transform: scale(1, 1); opacity: .85; }
+  100% { transform: scale(.88, 1.18); opacity: 1; }
+}
+/* серия 0 — огонёк погашен: серый и неподвижный */
+.chip:not(.on) .flame, .flamebg:not(.on) .flame { filter: grayscale(1) brightness(.7); }
+.chip:not(.on) .flame { opacity: .6; }
+.chip:not(.on) .flame g, .flamebg:not(.on) .flame g { animation: none; }
+@media (prefers-reduced-motion: reduce) { .flame g, .bgicon * { animation: none !important; } }
+
+/* невысокие экраны (многие телефоны в Телеграме): сжимаем отступы, чтобы кнопки не прятались под панелью */
+  body.compact .view { gap: 8px; padding-top: 10px; padding-bottom: calc(98px + var(--bar-gap)); }
+  body.compact .hdr { padding: 8px 12px; }
+  body.compact .glass { gap: 8px; padding: 12px 14px 14px; }
+  body.compact .icon { width: 44px; height: 44px; }
+  body.compact #prompt { min-height: 52px; padding-top: 8px; font-size: 28px; }
+  body.compact #entry { padding-top: 14px; padding-bottom: 14px; }
+  body.compact .btn.wide { padding-top: 15px; padding-bottom: 15px; }
+  body.compact #example { min-height: 28px; }
+  body.compact2 .view { gap: 6px; padding-top: 8px; padding-bottom: calc(96px + var(--bar-gap)); }
+  body.compact2 .glass { gap: 6px; padding: 10px 12px 12px; }
+  body.compact2 #prompt { min-height: 44px; font-size: 26px; padding-top: 4px; }
+  body.compact2 .btn { padding-top: 12px; padding-bottom: 12px; }
+  body.compact2 .btn.wide { padding-top: 13px; padding-bottom: 13px; font-size: 19px; }
+  body.compact2 #entry { padding-top: 12px; padding-bottom: 12px; font-size: 19px; }
+  body.compact2 #example { min-height: 22px; }
+  body.compact2 #status { min-height: 18px; }
+  body.compact2 #bar { padding: 5px; }
+  body.compact2 .tabbtn { padding: 7px 2px 6px; }
+
+/* на весь экран в Телеграме: свои кнопки «закрыть» и «…» рисует Телеграм поверх страницы, оставляем под них место */
+#topbar { position: absolute; left: 0; right: 0; z-index: 4; display: flex; align-items: center; justify-content: center;
+  top: var(--tg-safe-area-inset-top, 0px); height: var(--tg-content-safe-area-inset-top, 44px); pointer-events: none; }
+#topbar .chip { pointer-events: auto; }
+body.fs .view { padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 44px) + 10px); }
+
+/* плитка «дней подряд»: большой огонёк позади текста, прозрачность 77% (то есть непрозрачность 23%) */
+
+/* плитки на экране «Прогресс»: одинаковая высота, главный текст ровно по центру, подпись внизу на одном уровне */
+.tile { position: relative; overflow: hidden; height: 100px; padding: 0; }
+.tile > b { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 1;
+  line-height: 1; font-size: 28px; text-shadow: 0 1px 10px rgba(0, 0, 0, .55); }
+.tile > span.lbl { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; z-index: 1; line-height: 1;
+  font-size: 13px; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.tile > .bgicon { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 0; opacity: .23;
+  pointer-events: none; display: block; margin: 0; }
+.bgicon svg { display: block; overflow: visible; }
+.flamebg svg { width: 92px; height: 92px; }
+.targeticon svg, .calicon svg { width: 86px; height: 86px; }
+.flamebg { margin-top: 1px; }
+
+/* мишень: дротик прилетает, попадает в яблочко, дрожит; от попадания расходится кольцо */
+.target .dart { transform-origin: 12px 12px; animation: dart-fly 3.4s ease-out infinite; }
+.target .tgt { transform-origin: 12px 12px; animation: tgt-hit 3.4s ease-out infinite; }
+.target .hit { transform-origin: 12px 12px; opacity: 0; animation: hit-ring 3.4s ease-out infinite; }
+@keyframes dart-fly {
+  0%   { transform: translate(11px, -11px); opacity: 0; }
+  4%   { opacity: 1; }
+  15%  { transform: translate(0, 0) rotate(0deg); opacity: 1; animation-timing-function: ease-out; }
+  19%  { transform: translate(.5px, -.5px) rotate(-6deg); }
+  24%  { transform: translate(0, 0) rotate(5deg); }
+  30%  { transform: rotate(-2.5deg); }
+  36%, 88% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  96%, 100% { transform: translate(0, 0); opacity: 0; }
+}
+@keyframes tgt-hit { 0%, 14% { transform: scale(1); } 18% { transform: scale(1.08); } 27%, 100% { transform: scale(1); } }
+@keyframes hit-ring { 0%, 14% { transform: scale(.4); opacity: 0; } 16% { opacity: .95; } 36% { transform: scale(2.6); opacity: 0; } 100% { opacity: 0; } }
+
+/* календарь: верхний листок отрывается и улетает, под ним новый день */
+.calendar .front { transform-origin: 12px 4.5px; animation: peel 3.6s ease-in-out infinite; }
+@keyframes peel {
+  0%, 42% { transform: translateY(0) scaleY(1) skewX(0deg); opacity: 1; }
+  60%     { transform: translateY(1px) scaleY(.2) skewX(-8deg); opacity: 1; }
+  70%     { transform: translateY(7px) scaleY(.05) skewX(-14deg); opacity: 0; }
+  90%     { transform: translateY(0) scaleY(1) skewX(0deg); opacity: 0; }
+  100%    { transform: translateY(0) scaleY(1) skewX(0deg); opacity: 1; }
+}
+
+/* ряд «назад / дальше / показать ответ»: все три кнопки одной высоты, «назад» — ровный круг */
+.nav .btn { height: 58px; padding-top: 0; padding-bottom: 0; }
+.nav #backBtn { width: 58px; padding-left: 0; padding-right: 0; }
+body.compact2 .nav .btn { height: 52px; }
+body.compact2 .nav #backBtn { width: 52px; }
+.nav #backBtn { flex: none; }
+/* очень узкие экраны (320 px): ряд кнопок и вкладки Инвентаря помещаются без выхода за край и обрезки */
+@media (max-width: 340px) {
+  .nav .btn, .nav #showBtn { font-size: 15px; }
+  .nav .btn { padding-left: 10px; padding-right: 10px; }
+  .nav #backBtn { width: 48px; padding-left: 0; padding-right: 0; }
+  #inv .segbtn { font-size: 13px; }
+}
+
+.sheetbox p.diag { font-size: 12px; opacity: .7; text-align: center; margin: -4px 0 0; overflow-wrap: anywhere; }
+
+/* плавный переход между экранами: старый уходит и тает, новый приезжает со стороны нажатой вкладки */
+#views { position: relative; z-index: 1; }
+/* задний фон «Molten Metal» (molten.js): на весь экран позади всего, касания проходят насквозь */
+.molten-bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: block; }
+/* новый экран мягко выплывает со стороны нажатой вкладки (короткий путь, лёгкое увеличение); старый тает и чуть смещается */
+.view.entering { animation: view-in .34s cubic-bezier(.22, 1, .36, 1) both; }
+.view.from-r { --dx: 18px; }
+.view.from-l { --dx: -18px; }
+.view.leaving { position: fixed; top: 0; left: 0; right: 0; margin: 0 auto; width: 100%; max-width: 520px; height: 100dvh;
+  min-height: 0; overflow: hidden; pointer-events: none; z-index: 1; animation: view-out .2s ease-out both; }
+.view.to-r { --dx: -10px; }
+.view.to-l { --dx: 10px; }
+@keyframes view-in  { from { opacity: 0; transform: translateX(var(--dx)) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes view-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(var(--dx)); } }
+@media (prefers-reduced-motion: reduce) {
+  .tabbtn::before, .tabbtn svg, .tabbtn { transition: none; }
+}
+
+/* конфетти и «поп» огонька */
+.confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
+.chip.pop { animation: chip-pop 1s cubic-bezier(.3, 1.6, .5, 1); }
+.chip.pop .flame { animation: flame-glow 1s ease-out; }
+@keyframes chip-pop { 0% { transform: scale(1); } 22% { transform: scale(1.38); } 55% { transform: scale(.94); } 100% { transform: scale(1); } }
+@keyframes flame-glow { 0%, 100% { filter: drop-shadow(0 0 5px rgba(255, 140, 30, .75)); } 25% { filter: drop-shadow(0 0 16px rgba(255, 190, 60, 1)); } }
+@media (prefers-reduced-motion: reduce) { .chip.pop, .chip.pop .flame { animation: none; } }
+
+/* цифры одной ширины там, где число меняется: шапка, серия, плитки «Прогресс», счёт игры */
+.goaltext b, .chip b, .tile > b, .gamescore { font-variant-numeric: tabular-nums; }
+/* заголовки и вопрос переносятся ровнее (без одного слова на последней строке) */
+#prompt, .view h1, .sheetbox h2, .gamecard h2 { text-wrap: balance; }
+
+/* подсказка в скобках рядом со словом: мелко и слабо заметно (непрозрачность 40%, то есть прозрачность 60%) */
+.hint { font-size: .5em; font-weight: 500; opacity: .6; margin-left: .45em; white-space: normal; letter-spacing: 0; }   /* было .4; .6 — контраст не ниже 4.5:1 */
+#answer .hint { font-size: .62em; }
+
+/* «Настройки»: каждый раздел — отдельная строка-карточка, как слово в «Закладках» (.item), с той же анимацией «pop» (animlist.js) */
+.menurow { width: 100%; padding: 14px 16px; gap: 14px; color: var(--fg); font-size: 18px; font-weight: 600; text-align: start; cursor: pointer; }
+.mico { flex: none; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .08); border: 1px solid var(--line); }
+.mtitle { flex: 1; min-width: 0; }
+.menurow .chev { flex: none; color: var(--muted); }
+#moreBody[data-animated] .item:not([data-state]) { opacity: 0; }
+@media (hover: hover) { #moreBody .item:hover { filter: brightness(1.12); } }
+#moreBody .item:active { filter: brightness(.85); }
+.subhead #achSearchBtn { margin-left: auto; }
+.menurow .msub { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.searchwrap { animation: search-in .22s ease-out; }
+@keyframes search-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .searchwrap { animation: none; } }
+/* «Словарь»: ряд фильтров по виду записи (прокручивается вбок, выбранный — белый, как активные кнопки) */
+/* запас по краям (padding) нужен, чтобы свечение выбранного фильтра не обрезалось «квадратом» краем прокручиваемого ряда; margin его компенсирует, и кнопки стоят там же, где стояли */
+.dkinds { position: relative; display: flex; gap: 8px; overflow-x: auto; margin: -12px -16px; padding: 14px 16px; scrollbar-width: none; }
+.dkinds::-webkit-scrollbar { display: none; }
+.dkind { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  color: var(--muted); background: rgba(255, 255, 255, .06); border: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+.dkind small { font-size: 12px; font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; }
+.dkind.on { color: #0b0c12; border-color: transparent; background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); box-shadow: 0 0 14px rgba(255, 255, 255, .35); }
+/* «Достижения»: итог сверху, группы, карточки (полученные — белая иконка со свечением и зелёная галочка) */
+#achBody[data-animated] .item:not([data-state]) { opacity: 0; }
+.achsum { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; }
+.achsum b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.achhead { margin: 8px 4px -2px; color: var(--muted); }
+.ach .mico { color: var(--muted); }
+.ach.got .mico { color: #fff; background: rgba(255, 255, 255, .16); box-shadow: 0 0 14px rgba(255, 255, 255, .28); }
+.ach .txt .en { font-size: 17px; }
+.achprog { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.achprog .track { flex: 1; height: 5px; }
+.achprog span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 4.2em; text-align: right; }   /* полоски одной длины */
+.achtitle { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.achpct { flex: none; font-size: 12px; color: var(--muted); opacity: .7; font-variant-numeric: tabular-nums; }   /* % прогресса: мелко и полупрозрачно */
+.achdate { font-size: 12px; color: var(--muted); opacity: .6; margin-top: 6px; }   /* «Получено …» мельче и тусклее условия (оно 14 px, обычный серый) — чтобы строки не сливались */
+/* после нажатия на уведомление: карточка достижения мягко вспыхивает белой кромкой */
+.ach.flash { animation: ach-flash 2s ease-out; }
+@keyframes ach-flash {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); border-color: var(--line); }
+  18%, 55% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(255, 255, 255, .8), 0 0 26px rgba(255, 255, 255, .35); border-color: rgba(255, 255, 255, .8); }
+}
+@media (prefers-reduced-motion: reduce) { .ach.flash { animation: none; border-color: rgba(255, 255, 255, .8); } }
+.achcheck { flex: none; display: grid; place-items: center; color: var(--ok); }
+/* верх раздела внутри «Настроек»: кнопка «назад» и заголовок */
+.subhead { display: flex; align-items: center; gap: 12px; margin: 4px 0 2px; }
+.subhead h1 { margin: 0; }
+
+/* «Настройки → Общие»: карточка настройки — подпись и переключатель; те же анимация и нажатия, что у строк «Настроек» */
+.setcard { flex-direction: column; align-items: stretch; gap: 0; padding: 0 16px; }
+/* заголовок карточки — кнопка-«вкладка»: по нажатию варианты всплывают (attachReveal в app.js) */
+.sethead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 0;
+  background: none; border: 0; color: var(--fg); font-size: 18px; font-weight: 600; text-align: start; cursor: pointer; }
+.setlabel { min-width: 0; }
+.sethead .chev { flex: none; color: var(--muted); transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
+.sethead[aria-expanded="true"] .chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .sethead .chev { transition: none; } }
+.setpanel { height: 0; visibility: hidden; }   /* обрезку делает clip-path из attachReveal (с запасом под свечение), а не overflow */
+.setpanel.vis { visibility: visible; }
+.setinner { padding-bottom: 14px; }
+.setcard .seg { position: relative; overflow-x: visible; }
+/* в карточках настроек выбранный вариант рисует не сама кнопка, а переезжающая плашка (attachThumb в app.js) */
+.setcard .segbtn.on { background: none; box-shadow: none; color: var(--muted); }
+.thumb { position: absolute; inset: 4px; display: flex; gap: 6px; pointer-events: none; color: #0b0c12;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); clip-path: inset(0 100% 0 0); }
+.thumbcopy { flex: 1; min-width: 0; display: grid; place-items: center; padding: 11px 3px; font-size: 13.5px; font-weight: 600;
+  line-height: 1.15; text-align: center; }
+.thumbglow { position: absolute; top: 4px; bottom: 4px; left: 4px; width: 0; border-radius: 999px; pointer-events: none;
+  box-shadow: 0 0 18px rgba(255, 255, 255, .45); }
+/* плашка и её свечение плавно проявляются и тают (когда выбранного варианта нет — например, ползунок «Времени на ответ» на 14s при кнопках 15s/30s/45s/60s) */
+.thumb, .thumbglow { transition: opacity .3s ease; }
+@media (prefers-reduced-motion: reduce) { .thumb, .thumbglow { transition: none; } }
+.setcard .segbtn { white-space: normal; line-height: 1.15; padding: 11px 3px; font-size: 13.5px; }
+.gnote { display: flex; flex-direction: column; gap: 10px; }
+.gnote p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.gnote p.diag { font-size: 12px; opacity: .7; text-align: center; overflow-wrap: anywhere; }
+#generalBody[data-animated] .item:not([data-state]) { opacity: 0; }
+
+/* кнопки «Что учить» и «в закладки» чуть меньше (было 52 px): 46 / на невысоких экранах 40 и 36 */
+#favBtn, #modeBtn { width: 46px; height: 46px; border-radius: 16px; }
+#favBtn svg, #modeBtn svg { width: 27px; height: 27px; }
+body.compact #favBtn, body.compact #modeBtn { width: 40px; height: 40px; border-radius: 14px; }
+body.compact2 #favBtn, body.compact2 #modeBtn { width: 36px; height: 36px; border-radius: 13px; }
+
+/* кнопка «назад» в разделах «Настроек»: стрелка полностью белая (раньше была серой и плохо видной) */
+.subhead .icon { color: #fff; }
+
+/* поля внутри карточек «Дневной серии»: подпись и переключатель; раздел «При достижении цели» */
+.field + .field { margin-top: 12px; }
+.fieldlabel { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+.section + .section { margin-top: 20px; }
+.sechead { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+
+/* три точки у серии — отдельная кнопка рядом с серией; открыта — белая */
+.chipmore[aria-expanded="true"] { color: #fff; }
+#topbar { gap: 8px; }
+#topbar .chipmore { pointer-events: auto; }
+
+/* всплывающее окно у серии: стеклянная панель вырастает из трёх точек, внутри два виджета «выпрыгивают» по очереди */
+.spopwrap { position: fixed; inset: 0; z-index: 20; }
+.spop { position: absolute; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 28px; outline: none;
+  max-height: calc(100dvh - 110px); overflow-y: auto; overscroll-behavior: contain;
+  background: linear-gradient(180deg, rgba(44, 44, 58, .84), rgba(10, 10, 16, .93)); border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 18px 50px rgba(0, 0, 0, .6);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  opacity: 0; transform: scale(.82); transition: transform .45s cubic-bezier(.22, 1, .36, 1), opacity .2s ease; }
+.spopwrap.show .spop { opacity: 1; transform: none; }
+.spopcard { padding: 16px; }
+.spopwrap .spopcard { opacity: 0; }
+.spopwrap.show .spopcard { animation: spop-rise .5s cubic-bezier(.22, 1, .36, 1) both; }
+.spopwrap.show .spopcard:nth-child(2) { animation-delay: .09s; }
+@keyframes spop-rise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .spop { transform: none; transition: opacity .2s ease; }
+  .spopwrap.show .spopcard { animation: none; opacity: 1; }
+}
+
+/* «Времена»: карта 3×4, карточка входного теста, уроки, тест */
+#tensesBody[data-animated] .item:not([data-state]), #tlessonBody[data-animated] .item:not([data-state]) { opacity: 0; }
+.tplace { width: 100%; padding: 14px 16px; gap: 14px; color: var(--fg); text-align: start; cursor: pointer; }
+.ttxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ttxt .mtitle { font-size: 18px; font-weight: 600; }
+.tsub { font-size: 13px; line-height: 1.3; }
+.tplace .chev { flex: none; color: var(--muted); }
+.tcols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; color: var(--muted); font-size: 13px; margin-top: 4px; }
+.tgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tcell { flex-direction: column; justify-content: flex-start; padding: 12px 4px 12px; gap: 6px; color: var(--fg); cursor: pointer; min-width: 0; text-align: center; }
+.tringbox { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.tring { position: absolute; inset: 0; width: 44px; height: 44px; fill: none; }
+.tring circle { fill: none; stroke-width: 3; stroke-linecap: round; }
+.tring .trk { stroke: rgba(255, 255, 255, .14); }
+.tring .arc { stroke: #fff; filter: drop-shadow(0 0 4px rgba(255, 255, 255, .5)); transition: stroke-dasharray .6s cubic-bezier(.22, 1, .36, 1); }
+.tpct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tname { font-size: 13px; font-weight: 600; line-height: 1.15; }
+.tstat { font-size: 11px; color: var(--muted); }
+/* освоенное время (от 80%): кольцо, число и надпись «освоено» — зелёные */
+.tcell.done .tstat, .tcell.done .tpct { color: var(--ok); }
+.tcell.done .tring .arc { stroke: var(--ok); filter: drop-shadow(0 0 4px rgba(95, 208, 138, .55)); }
+.tcell.done .tstat { text-shadow: 0 0 8px rgba(95, 208, 138, .45); }
+.tcell.weak .tring .trk { stroke: var(--bad); stroke-dasharray: 3 4; opacity: .7; }
+.tcell.weak .tstat { color: var(--bad); }
+.tnote { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; }
+/* урок */
+.thead h2 { margin: 6px 2px 0; font-size: 26px; font-weight: 600; text-wrap: balance; }
+.thead .tru { margin: 2px 2px 0; font-size: 15px; }
+.tmean { margin: 12px 2px 0; font-size: 16px; line-height: 1.5; }
+.tcard { flex-direction: column; align-items: stretch; gap: 6px; padding: 14px 16px; }
+.tcard .sechead { margin-bottom: 4px; }
+.tformula { font-size: 16px; font-weight: 600; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tusetitle { font-size: 15px; font-weight: 600; color: var(--muted); }
+.ten { font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.tcard .tru { font-size: 14px; }
+.tsignals { display: flex; flex-wrap: wrap; gap: 8px; }
+.ttrap + .ttrap { margin-top: 12px; }
+.tbad { color: var(--bad); font-size: 15px; text-decoration: line-through; text-decoration-color: rgba(255, 123, 123, .6); overflow-wrap: anywhere; }
+.tgood { color: var(--ok); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.tnote2 { font-size: 13px; line-height: 1.4; margin-top: 2px; }
+/* тест */
+.topts { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 4px; }
+.topts .btn { padding: 15px 12px; font-size: 18px; white-space: normal; line-height: 1.2; }
+.topts .btn:disabled { cursor: default; }
+.topts .btn.ok { border-color: rgba(95, 208, 138, .9); color: #eafff1;
+  background: linear-gradient(180deg, rgba(95, 208, 138, .38), rgba(95, 208, 138, .16)); box-shadow: 0 0 18px rgba(95, 208, 138, .4); }
+.topts .btn.bad { border-color: rgba(255, 123, 123, .9); color: #ffecec;
+  background: linear-gradient(180deg, rgba(255, 123, 123, .34), rgba(255, 123, 123, .14)); box-shadow: 0 0 18px rgba(255, 123, 123, .35); }
+.twrong { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.twrong .qsentence { font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .tring .arc { transition: none; } }
+
+/* формула урока: подпись («Утверждение», «Отрицание», «Вопрос») мелко и серо, под ней — сама формула */
+.tfrow + .tfrow { margin-top: 10px; }
+.tflabel { color: var(--muted); font-size: 13px; margin-bottom: 2px; }
+
+/* «Инвентарь»: выбранный раздел рисует переезжающая плашка (как в «Общих»), а не сама кнопка */
+#inv .seg { position: relative; overflow: visible; }
+#inv .segbtn.on { background: none; box-shadow: none; color: var(--muted); }
+#inv .thumbcopy { padding: 11px 2px; font-size: 14px; }
+@media (max-width: 340px) { #inv .thumbcopy { font-size: 13px; } }
+
+/* верный ответ появляется зелёным: пропуск «вспыхивает» (из размытия, с лёгким перелётом), правильный вариант подпрыгивает; в «Играх» и «Временах» */
+@keyframes ans-in {
+  0% { opacity: 0; transform: scale(.55); filter: blur(5px); box-shadow: 0 0 0 rgba(95, 208, 138, 0); }
+  60% { opacity: 1; transform: scale(1.1); filter: blur(0); box-shadow: 0 0 28px rgba(95, 208, 138, .7); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); box-shadow: 0 0 14px rgba(95, 208, 138, .35); }
+}
+@keyframes ans-pop { 0% { transform: scale(.94); } 55% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.blank.ok { animation: ans-in .6s cubic-bezier(.22, 1, .36, 1) both; }
+.gameopts .btn.ok, .dlgopts .btn.ok, .topts .btn.ok { animation: ans-pop .5s cubic-bezier(.22, 1, .36, 1); }
+.twrong .blank.ok { animation: none; }
+@media (prefers-reduced-motion: reduce) { .blank.ok, .gameopts .btn.ok, .dlgopts .btn.ok, .topts .btn.ok { animation: none; } }
+
+/* цифры и заглавные — шрифт с обычными метриками (см. выше), чтобы они не «уехали» вверх */
+.goaltext b, .chip b, #countdown, .tpct, .tile > b, .cal .d, .gamescore, .pill.lvl {
+  font-family: "Inter Fig", Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif; }
+
+/* надпись в пропуске сдвигается на пару пикселей скриптом fitBlanks (tenses.js), чтобы отступы сверху и снизу были равны */
+.blank .binner { position: relative; }
+
+/* «Инвентарь»: ТЕКСТ вкладок (Закладки · Трудные · Словарь · Выучено) на 2 px ниже исходного; высота кнопок и белая плашка не меняются (верхний отступ +2, нижний -2) */
+#inv .segbtn, #inv .thumbcopy { padding: 13px 2px 9px; }
+
+/* «Время на ответ»: ползунок 5–60 с (белая заполненная часть, белая «пилюля»-ручка), крупное значение сверху и подсказка про красный */
+.askfield { display: flex; flex-direction: column; gap: 6px; }
+.askvalue { font-size: 30px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; margin-top: 18px; }   /* число чуть ниже — ближе к ползунку */
+.askfield input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; --p: 50%; }
+.askfield input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #fff 0 var(--p), rgba(255, 255, 255, .16) var(--p) 100%); }
+.askfield input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .16); }
+.askfield input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: #fff; }
+.askfield input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; border: 0;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); box-shadow: 0 0 8px rgba(255, 255, 255, .45); }
+.askfield input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; border: 0;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); box-shadow: 0 0 8px rgba(255, 255, 255, .45); }
+.askfield input[type=range]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 14px; }
+
+/* «Переводчик»: две стеклянные карточки (текст и перевод), между ними круглая белая кнопка смены направления; перевод идёт сам */
+input, textarea { -webkit-user-select: text; user-select: text; }
+.trresult { -webkit-user-select: text; user-select: text; }
+/* обе карточки одной высоты: строки сетки равны по самой высокой; кнопка смены стоит ровно посередине между ними */
+.trpair { position: relative; display: grid; grid-auto-rows: 1fr; gap: 12px; }
+.trcard { min-height: 180px; position: relative; background: var(--glass); border: 1px solid var(--line); border-radius: 26px; padding: 16px 18px 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 12px 34px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 10px; }
+.trhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+/* язык — просто надпись в углу, без рамки; в обеих карточках стоит ровно одинаково (одинаковые отступы и высота строки) */
+.trlabel { font-size: 16px; font-weight: 600; color: var(--muted); letter-spacing: .1px; }
+.trx { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .06); color: var(--muted); cursor: pointer; }
+.trx:active { filter: brightness(1.3); }
+.trtext { display: block; width: 100%; flex: 1; min-height: 100px; resize: none; background: none; border: 0; outline: none; padding: 0 0 22px;
+  color: var(--fg); font: inherit; font-size: 23px; font-weight: 500; line-height: 1.35; caret-color: #fff; }
+.trtext::placeholder { color: var(--muted); font-weight: 400; }
+.trcount { position: absolute; right: 18px; bottom: 12px; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.trswap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; margin: 0; width: 52px; height: 52px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  color: #0b0c12; cursor: pointer; background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 0 22px rgba(255, 255, 255, .45); transition: transform .35s cubic-bezier(.3, 1.45, .5, 1), filter .15s; }
+.trswap:active { transform: translate(-50%, -50%) scale(.92); filter: brightness(1.1); }   /* стрелки внутри поворачиваются отдельно (JS) и остаются повёрнутыми */
+.trswap svg { transition: transform .5s cubic-bezier(.3, 1.2, .4, 1); }
+.trresult { font-size: 23px; font-weight: 500; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trresult:empty::before { content: attr(data-ph); color: var(--muted); font-weight: 400; display: inline-block; animation: ph-in .5s ease both; }
+@keyframes ph-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.trtext::placeholder { transition: color .5s ease; }
+.trtext.phhide::placeholder { color: transparent; transition: none; }
+.trstatus { font-size: 13px; }
+.trstatus.busy::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #fff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, .8); animation: tr-pulse 1s ease-in-out infinite; }
+@keyframes tr-pulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.15); } }
+.trerr { margin: 0; color: var(--bad); font-size: 15px; line-height: 1.4; text-shadow: 0 0 10px rgba(255, 90, 90, .5); }
+.trfoot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+#trCopy { width: 42px; height: 42px; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .trstatus.busy::before, .trresult:empty::before { animation: none; } .trswap, .trswap svg, .trtext::placeholder { transition: none; } }
+
+/* 4 кнопки в нижней панели: на самых узких экранах (320 px) подпись «Переводчик» чуть меньше, чтобы помещалась */
+@media (max-width: 340px) { .tabbtn { font-size: 11px; } }
+
+/* карточка слова: «тип» и «уровень» (слово, идиома, B1…) — как «RU → EN»: бледный текст, без яркой рамки и свечения */
+.pill:not(.sess):not(.rep) { color: var(--muted); }
+.pill.lvl { border-color: var(--line); box-shadow: none; }
+/* значки «закладка» и «что учить» — белые (были серые); у заполненной закладки остаётся золото, у включённого фильтра — тёмный на белом. Подписи вкладок инвентаря и невыбранные кнопки нижней панели — снова серые, как было (пользователь вернул) */
+#favBtn, #modeBtn { color: #fff; }
+
+/* «Русский» / «English» и «Перевод: DeepL»: надпись прижата к углу карточки так, чтобы расстояние до края сверху (для языка) и снизу (для «Перевод: DeepL») равнялось расстоянию от левого края до текста — отступы зеркальны */
+.trhead { align-items: flex-start; }
+.trfoot { align-items: flex-end; }
+.trlabel { margin-top: 1px; }
+.trfoot > .muted { margin-bottom: -3px; }   /* точная подгонка по замеру букв: сверху и снизу ровно 19 px, как слева */
+/* мусорка — белая (была серой); «Перевод: DeepL» — прозрачнее, чтобы не бросалось в глаза */
+#trClear { color: #fff; }
+.trfoot > .muted { opacity: .5; }
+/* мусорка того же размера, что и значок копирования: кнопка 42 px, значок 22 px */
+#trClear { width: 42px; height: 42px; }
+#trClear svg, #trCopy svg { width: 22px; height: 22px; }
+
+/* «Перевожу…»: перенос анимации ThoughtLine (React Bits) на CSS — только текст: волна света по буквам (градиент 100°, 250% ширины,
+   1,8 с, linear, бесконечно) и мягкое проявление/таяние (прозрачность + размытие 2 px, 350 мс, ease-out 0.23/1/0.32/1). Кружок слева — прежний. */
+.trshim { display: inline-block; font-weight: 500; opacity: 0; filter: blur(2px); will-change: opacity, filter;
+  transition: opacity .35s cubic-bezier(.23, 1, .32, 1), filter .35s cubic-bezier(.23, 1, .32, 1); }
+.trstatus.busy .trshim { opacity: 1; filter: blur(0); }
+@keyframes tr-shimmer { to { background-position: -125% 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .trshim { background: linear-gradient(100deg, rgba(255, 255, 255, .5) 30%, #fff 50%, rgba(255, 255, 255, .5) 70%);
+    background-size: 250% 100%; background-position: 125% 0;
+    -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+    animation: tr-shimmer 1.8s linear infinite; animation-play-state: paused; }
+  .trstatus.busy .trshim { animation-play-state: running; }
+}
+@media (prefers-reduced-motion: reduce) { .trshim { filter: none; transition: opacity .3s ease; } }
+
+/* «Входной тест» во «Временах»: блик по кромке (specular.js — перенос SpecularButton). Холст шире кнопки на 24 px со всех сторон, клики пропускает; текст и значки — выше него */
+.tplace { position: relative; }
+.specular-light { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); display: block; pointer-events: none; z-index: 0; }
+.tplace > :not(.specular-light) { position: relative; z-index: 1; }
+
+/* Карточка «Учить»: два бегущих блика по кромке (specular.js). Холст лежит между фоном карточки и её содержимым (z-index -1; у .glass уже свой слой из-за backdrop-filter) */
+#learn .glass { position: relative; }
+#learn .glass > .specular-light { z-index: -1; }
+
+/* Свечение полосок: у цели дня и таймера оно было, но обрезалось (overflow: hidden у .track) — снимаем обрезку, заливка и так не выходит за скругление */
+.goalbox .track, .timer .track { overflow: visible; }
+.goalbox .track i { box-shadow: 0 0 8px rgba(255, 232, 170, .5); }
+.timer .track i { box-shadow: 0 0 8px rgba(255, 255, 255, .55); }
+.timer .track i::after { box-shadow: 0 0 8px rgba(255, 90, 90, .7); }
+/* когда таймер краснеет, белое свечение полоски плавно гаснет — остаётся красное */
+.timer .track i { transition: width .25s linear, box-shadow 1s ease; }
+.timer.urgent .track i { box-shadow: 0 0 8px rgba(255, 255, 255, 0); }
+/* «Дальше 0:05» шире прежней надписи: запас по ширине, чтобы полоска таймера не дёргалась при смене фазы */
+#countdown { min-width: 94px; }
+
+/* Таймер карточки: надпись вплотную к полоске (слева в своей рамке), чуть ярче обычной подписи; зазор больше свечения полоски (8 px), чтобы не сливались */
+.timer { gap: 16px; }
+.timer #countdown { text-align: left; color: rgba(244, 246, 255, .72); }
+
+/* «Достижения»: заголовок группы ближе к своим карточкам (было почти посередине между группами) */
+.achhead { margin: 16px 4px -6px; }
+
+/* Окно у серии («⋯») открывается плавнее: без размытия фона на растущей панели (она и так почти непрозрачная — размытие на каждом кадре роняло частоту кадров), слой готовится заранее, карточки внутри только проявляются с лёгким подъёмом */
+.spop { -webkit-backdrop-filter: none; backdrop-filter: none; will-change: transform, opacity; }
+.spopwrap.show .spopcard { animation: spop-rise .4s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes spop-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* ширина надписи таймера по фазе: до ответа узкая (полоска длиннее), после ответа — под «Дальше 0:05»; ширина меняется плавно, пока полоска заново наполняется */
+#countdown { min-width: 34px; transition: min-width .3s ease, color 1s ease, text-shadow 1s ease; }
+.timer.next #countdown { min-width: 94px; }
+@media (prefers-reduced-motion: reduce) { #countdown { transition-duration: .01s; } }
+/* без размытия сквозь окно просвечивал бы текст карточки позади — фон почти непрозрачный */
+.spop { background: linear-gradient(180deg, rgba(40, 40, 54, .985), rgba(10, 10, 16, .99)); }
+
+/* «Достижения»: заголовки групп выезжают вместе с карточками (animlist.js), до выезда скрыты */
+#achBody[data-animated] .achhead:not([data-state]) { opacity: 0; }
+
+/* «Прекратить повтор» под «Проверить»: маленькая, без заливки и свечения, по центру — чтобы не спутать с главной кнопкой.
+   Лежит в пустом месте под «Проверить» (пока идёт ответ, строки статуса и ответа пустые) и не добавляет карточке высоты:
+   отрицательный нижний отступ гасит её высоту, отступ сверху 5 px + зазор карточки 12 px = 17 px от «Проверить». Выше соседей, чтобы ловила нажатия */
+#endSessBtn { --sh: 40px; height: var(--sh); box-sizing: border-box; align-self: center; width: auto; padding: 0 21px; font-size: 16px; font-weight: 500;
+  color: var(--muted); background: none; box-shadow: none; margin-top: 5px; margin-bottom: calc(-1 * (var(--sh) + 17px)); position: relative; z-index: 1; }
+body.compact #endSessBtn, body.compact2 #endSessBtn { --sh: 36px; }
+/* «Прекратить повтор» нужна, пока идёт ответ: когда «Проверить» скрыт (ответ показан), её тоже нет — иначе она вставала бы на его место и ловила случайные нажатия */
+#checkBtn[hidden] + #endSessBtn { display: none !important; }
+
+/* «Перевод по фото»: кнопка-камера рядом с мусоркой в карточке ввода (тот же размер и вид); камера видна всегда, мусорка — когда есть текст */
+.trbtns { display: flex; align-items: center; gap: 8px; }
+#trPhoto { width: 42px; height: 42px; color: #fff; }
+#trPhoto svg { width: 22px; height: 22px; }
+#trPhoto:disabled { opacity: .45; cursor: default; }
+
+/* «Время на ответ»: подсказка под кнопками секунд (раньше стояла внизу всех «Общих») */
+.asknote { margin: 6px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+
+/* Переводчик: мусорка не «включается» скачком, а раскрывается — ширина и прозрачность плавно растут, камера при этом сама сдвигается влево;
+   пока текста нет, мусорка свёрнута в ноль (и недоступна для нажатия и чтения с экрана — visibility прячет её после сворачивания) */
+#trClear { overflow: hidden; transition: width .3s cubic-bezier(.3, .8, .3, 1), margin-left .3s cubic-bezier(.3, .8, .3, 1), border-width .3s ease,
+  opacity .25s ease .05s, transform .35s cubic-bezier(.3, 1.3, .5, 1), visibility 0s; }
+#trClear[hidden] { display: grid !important; width: 0; margin-left: -8px; border-width: 0; opacity: 0; transform: scale(.4); visibility: hidden; pointer-events: none;
+  transition: width .3s cubic-bezier(.3, .8, .3, 1), margin-left .3s cubic-bezier(.3, .8, .3, 1), border-width .3s ease, opacity .2s ease, transform .3s ease, visibility 0s .3s; }
+@media (prefers-reduced-motion: reduce) { #trClear, #trClear[hidden] { transition-duration: .01s; transition-delay: 0s; } }
+#trClear { padding: 0; }   /* без внутренних отступов кнопка сворачивается ровно в ноль и камера стоит там же, где раньше */
+
+/* «Инвентарь»: над каждой подписью вкладки — свой значок (закладка, камень «?» в гору, закрытая книга, галочка). Кнопка и её тёмная копия
+   внутри белой плашки (.thumbcopy) устроены одинаково: значок сверху, подпись снизу, всё по центру */
+#inv .segbtn, #inv .thumbcopy { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 2px 9px; }
+#inv .segbtn svg, #inv .thumbcopy svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+
+/* «Больше»: нижние блоки — три в ряд, как во «Временах» (компактно): значок 44 px, название, под ним мелкая строка-статус с данными
+   («5 из 32», «повторить: 7»). Широкий блок «Настройки» не меняется */
+#moreBody .tgrid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#moreBody .tcell { position: relative; justify-content: center; gap: 6px; padding: 14px 4px 12px; }
+#moreBody .tcell .mico { width: 44px; height: 44px; border-radius: 14px; }
+#moreBody .tcell .mico svg { width: 24px; height: 24px; }
+#moreBody .tcell .tname { font-size: 14px; }
+#moreBody .tcell .tstat { font-size: 11.5px; line-height: 1.25; margin-top: -2px; }
+@media (max-width: 340px) { #moreBody .tcell .tname { font-size: 12px; } #moreBody .tcell .tstat { font-size: 11px; } }
+
+/* красная мигающая точка со свечением в углу блока: «Повтор» — есть что повторять, «Достижения» — есть новое, ещё не просмотренное */
+.rdot { position: absolute; top: 11px; right: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--bad);
+  box-shadow: 0 0 5px 1px rgba(255, 90, 90, .85); animation: rdot-blink 1.3s ease-in-out infinite; pointer-events: none; }
+@keyframes rdot-blink {
+  0%, 100% { opacity: .4; transform: scale(.8); box-shadow: 0 0 2px 0 rgba(255, 90, 90, .5); }
+  50% { opacity: 1; transform: scale(1.1); box-shadow: 0 0 6px 1.5px rgba(255, 90, 90, .95); }
+}
+@media (prefers-reduced-motion: reduce) { .rdot { animation: none; } }
+
+/* «Достижения»: блок «Получено N из M» — два бегущих блика по кромке (specular.js), как у «Входного теста»; текст и полоска выше холста */
+.achsum { position: relative; }
+.achsum > :not(.specular-light) { position: relative; z-index: 1; }
+
+/* «Настройки»: слева от названия каждой настройки — значок (тот же квадратик 40 px, что у блоков «Больше»), название и стрелка остаются как были */
+.sethl { display: flex; align-items: center; gap: 14px; min-width: 0; }
+
+/* «Больше»: шестерёнка у блока «Настройки» раз в цикл делает полный оборот (1,4 с) и стоит 7 с — отсчёт 7 с идёт только с конца оборота
+   (цикл 8,4 с = оборот 1,4 с + пауза 7 с; первый оборот через 0,8 с после открытия экрана) */
+@keyframes gear-turn { 0% { transform: rotate(0deg); } 16.667% { transform: rotate(360deg); } 100% { transform: rotate(360deg); } }
+#moreBody .tplace .mico svg { animation: gear-turn 8.4s cubic-bezier(.65, 0, .35, 1) .8s infinite; }
+@media (prefers-reduced-motion: reduce) { #moreBody .tplace .mico svg { animation: none; } }
+
+/* «Достижения»: у новых (ещё не просмотренных) галочка сначала скрыта, потом «выскакивает» (pop) со свечением на время анимации; в конце свечения нет — галочка обычная, как у остальных */
+.achcheck.fresh:not(.pop) svg { opacity: 0; }
+.achcheck.pop svg { animation: ck-pop .75s cubic-bezier(.22, 1.4, .4, 1) .3s both; }
+@keyframes ck-pop {
+  0% { transform: scale(.2); opacity: 0; filter: drop-shadow(0 0 0 rgba(95, 208, 138, 0)); }
+  45% { transform: scale(1.4); opacity: 1; filter: drop-shadow(0 0 9px rgba(95, 208, 138, .95)); }
+  100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 0 rgba(95, 208, 138, 0)); }
+}
+
+/* «Напоминания»: пояснение внизу карточки — ниже (больше отступ от переключателей) */
+.asknote.remnote { margin-top: 20px; }
+
+/* «Больше»: пока горит красная точка (блок с классом alert), значок раз в 5 с подаёт знак: у «Достижений» кубок 2 с потряхивает влево-вправо (затухая),
+   у «Повтора» стрелки делают один круг по часовой стрелке (1,2 с); период 5 с от начала анимации, первый раз — через 0,8 с после открытия экрана
+   (проценты ключевых кадров считаются от 5 с: 2 с = 40%, 1,2 с = 24%) */
+@keyframes trophy-shake {
+  0% { transform: rotate(0deg); } 4% { transform: rotate(-13deg); } 8% { transform: rotate(13deg); } 12% { transform: rotate(-11deg); } 16% { transform: rotate(11deg); }
+  20% { transform: rotate(-8deg); } 24% { transform: rotate(8deg); } 28% { transform: rotate(-5deg); } 32% { transform: rotate(5deg); } 36% { transform: rotate(-2deg); }
+  40% { transform: rotate(0deg); } 100% { transform: rotate(0deg); }
+}
+@keyframes arrows-turn { 0% { transform: rotate(0deg); } 24% { transform: rotate(360deg); } 100% { transform: rotate(360deg); } }
+#moreBody .tcell.alert[data-go="ach"] .mico svg { transform-origin: 50% 85%; animation: trophy-shake 5s ease-in-out .8s infinite; }
+#moreBody .tcell.alert[data-go="rev"] .mico svg { animation: arrows-turn 5s cubic-bezier(.65, 0, .35, 1) .8s infinite; }
+@media (prefers-reduced-motion: reduce) { #moreBody .tcell.alert .mico svg { animation: none; } }
+
+/* «Инвентарь»: подписи вкладок (Закладки · Трудные · Словарь · Выучено) мельче — на телефоне стояли почти край в край (14 → 12 px; на 320 px — 10,5 px); у белой плашки та же величина */
+#inv .segbtn, #inv .thumbcopy { font-size: 12px; }
+@media (max-width: 340px) { #inv .segbtn, #inv .thumbcopy { font-size: 10.5px; } }
+
+/* Подсказка: лампочка внутри поля ввода справа (стеклянная кнопка, как остальные значки карточки); открытые буквы — серым в самом поле */
+.entryrow { position: relative; }
+.entryrow #entry { padding-right: 60px; }
+.hintbtn { position: absolute; right: 10px; top: 50%; width: 40px; height: 40px; margin-top: -20px; border: 1px solid var(--line); border-radius: 14px;
+  background: rgba(255, 255, 255, .06); color: var(--muted); display: grid; place-items: center; cursor: pointer; transition: opacity .25s ease, transform .15s ease; }
+.hintbtn:active { transform: scale(.92); color: var(--fg); }
+.hintbtn.spent { opacity: .35; }
+#entry::placeholder { color: rgba(255, 255, 255, .5); letter-spacing: .16em; }
+
+/* «Прогресс → Слабые слова» */
+.weakhead { margin: 10px 4px -4px; color: var(--muted); font-size: 14px; }
+.weaknote { color: var(--muted); font-size: 13px; text-align: center; padding: 0 8px; }
+#progBody .empty { padding: 18px 10px 8px; }
+
+/* Смена карточки и ответ плавные: высота карточки закреплена (lockCardHeight в app.js, замер без переходов), а «Проверить» и «Показать ответ»
+   при скрытии не исчезают скачком, а сворачиваются (как мусорка в переводчике) */
+.measuring, .measuring * { transition: none !important; }
+#checkBtn { max-height: 90px; overflow: hidden; transition: max-height .3s cubic-bezier(.3, .8, .3, 1), margin-top .3s cubic-bezier(.3, .8, .3, 1),
+  padding .3s ease, border-width .3s ease, opacity .25s ease, visibility 0s; }
+#checkBtn[hidden] { display: inline-grid !important; max-height: 0; margin-top: -12px; padding-top: 0; padding-bottom: 0; border-width: 0; opacity: 0;
+  visibility: hidden; pointer-events: none; transition: max-height .3s cubic-bezier(.3, .8, .3, 1), margin-top .3s cubic-bezier(.3, .8, .3, 1), padding .3s ease,
+  border-width .3s ease, opacity .2s ease, visibility 0s .3s; }
+.nav #showBtn { max-width: 240px; overflow: hidden; transition: max-width .3s cubic-bezier(.3, .8, .3, 1), padding .3s ease, margin-left .3s cubic-bezier(.3, .8, .3, 1),
+  border-width .3s ease, opacity .25s ease, visibility 0s; }
+.nav #showBtn[hidden] { display: inline-grid !important; max-width: 0; padding-left: 0; padding-right: 0; margin-left: -8px; border-width: 0; opacity: 0;
+  visibility: hidden; pointer-events: none; transition: max-width .3s cubic-bezier(.3, .8, .3, 1), padding .3s ease, margin-left .3s cubic-bezier(.3, .8, .3, 1),
+  border-width .3s ease, opacity .2s ease, visibility 0s .3s; }
+
+
+/* Таймер: длина полоски меняется плавно в обе стороны. Раньше надпись росла скачком до своей естественной ширины («Дальше 0:05» длиннее «0:27»), и правый конец полоски
+   «телепортировался»; теперь ширина надписи задана явно и анимируется (min-width не годился: он не мешает тексту быть шире). При смене фазы заливка идёт медленнее,
+   (проявление таймера по прозрачности убрано по просьбе пользователя) */
+#countdown, .timer #countdown { min-width: 0; width: 36px; overflow: hidden; white-space: nowrap;
+  transition: width .3s cubic-bezier(.3, .8, .3, 1), color 1s ease, text-shadow 1s ease; }
+.timer.next #countdown { min-width: 0; width: 94px; }
+.timer.phasing .track i { transition: width .5s cubic-bezier(.22, 1, .36, 1), box-shadow 1s ease; }
+@media (prefers-reduced-motion: reduce) { #countdown, .timer #countdown { transition-duration: .01s; } }
+
+/* «Что учить»: два блока — виды и уровни (A2/B1/B2: три кнопки в ряд) */
+.kindsec { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.kindlabel { font-size: 14px; color: var(--muted); margin: 0 2px; }
+.kindgrid.levels { grid-template-columns: repeat(3, 1fr); }
+.levelnote { margin: 4px 2px 8px; font-size: 13px; color: var(--muted); }
+
+/* «Словарь»: уровень записи (A2/B1/B2) — мелко и еле заметно после слова или фразы */
+.item .en .dlvl { margin-left: 2px; font-size: 11px; font-weight: 500; color: var(--muted); opacity: .45; white-space: nowrap; }
+
+/* «Больше»: у «Прогресса» красная точка, когда серия выросла с прошлого захода; пока она горит, стрелка на значке раз в 5 с дважды подпрыгивает вверх
+   (стрелка — группа .parrow в значке; период 5 с, первый раз через 0,8 с, как у кубка и стрелок «Повтора») */
+@keyframes arrow-up {
+  0% { transform: translate(0, 0); } 5% { transform: translate(1.2px, -3.6px); } 10% { transform: translate(0, 0); }
+  15% { transform: translate(1.2px, -3.6px); } 20% { transform: translate(0, 0); } 100% { transform: translate(0, 0); }
+}
+#moreBody .tcell.alert[data-go="prog"] .parrow { animation: arrow-up 5s ease-in-out .8s infinite; }
+@media (prefers-reduced-motion: reduce) { #moreBody .tcell.alert .parrow { animation: none; } }
+
+/* «Прогресс»: что изменилось с прошлого захода — «таблетка» в углу плитки: зелёная стрелка вверх и «+N» (серия, точность) или красная вниз и «−N»;
+   при заходе она всплывает, а стрелка дважды двигается в сторону изменения */
+.tile > .delta { position: absolute; top: 8px; right: 8px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 3px 8px 3px 5px;
+  border-radius: 999px; background: rgba(0, 0, 0, .3); font-size: 12px; font-weight: 600; font-style: normal; font-variant-numeric: tabular-nums; line-height: 1; }
+.tile > .delta.up { color: var(--ok); box-shadow: 0 0 10px rgba(80, 220, 140, .28); }
+.tile > .delta.down { color: var(--bad); box-shadow: 0 0 10px rgba(255, 90, 90, .28); }
+.delta svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.delta.down svg { transform: rotate(180deg); }
+@keyframes delta-pop { from { opacity: 0; transform: scale(.5) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes delta-bob-up { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes delta-bob-down { 0%, 100% { transform: rotate(180deg) translateY(0); } 50% { transform: rotate(180deg) translateY(-3px); } }
+.tile > .delta.go { animation: delta-pop .5s cubic-bezier(.3, 1.4, .5, 1) .15s both; }
+.delta.up.go svg { animation: delta-bob-up 1.1s ease-in-out .6s 2; }
+.delta.down.go svg { animation: delta-bob-down 1.1s ease-in-out .6s 2; }
+@media (prefers-reduced-motion: reduce) { .tile > .delta.go, .delta.go svg { animation: none; } }
+
+/* «таблетка» изменений на плитке «Прогресса» через 5 секунд плавно исчезает: тает, чуть уменьшается и уходит вверх */
+@keyframes delta-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.6) translateY(-6px); } }
+.tile > .delta.out { animation: delta-out .45s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .tile > .delta.out { animation: none; opacity: 0; } }
+
+/* «ИИ-помощник»: блок «Donald Ai» в «Больше» и высокое окно чата. Последний ряд — «Уровень» и «Donald Ai» вдвоём по центру:
+   сетка из 6 узких колонок, каждый блок шириной в две (ширина та же, что при 3 колонках), «Уровень» начинается со 2-й */
+#moreBody .tgrid { grid-template-columns: repeat(6, 1fr); }
+#moreBody .tgrid .tcell { grid-column: span 2; }
+/* «Уровень», «Donald Ai», «Ассоциации» — полный третий ряд (раньше два блока стояли по центру) */
+.sheet.aiopen { padding-top: calc(env(safe-area-inset-top) + 34px); box-sizing: border-box; }
+.sheet.aiopen .sheetbox:not(.ai) { max-height: 100%; }
+.sheet.aiopen { touch-action: none; overscroll-behavior: contain; }   /* полоса над окном ИИ не прокручивает страницу под ним */
+.sheetbox.ai { height: 100%; max-height: 100%; overflow: hidden; gap: 10px; padding-top: 16px; }
+.aihead { display: flex; align-items: center; gap: 8px; }
+.aihead h2 { flex: 1; }
+.aibtns { display: flex; gap: 6px; }
+.aiicon { flex: none; width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; cursor: pointer; color: var(--muted);
+  background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.aiicon:active { transform: scale(.92); color: #fff; }
+.aimsgs { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 6px; }
+.aimsg { max-width: 90%; padding: 11px 14px; border-radius: 18px; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text;
+  animation: ai-pop .38s cubic-bezier(.22, 1.25, .4, 1) both; }
+@keyframes ai-pop { from { opacity: 0; transform: translateY(10px) scale(.94); } to { opacity: 1; transform: none; } }
+.aimsg.user { align-self: flex-end; white-space: pre-wrap; border-bottom-right-radius: 6px; background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .24); }
+.aimsg.model { align-self: flex-start; border-bottom-left-radius: 6px; background: var(--glass); border: 1px solid var(--line); }
+.aimsg.model > div + div { margin-top: 7px; }
+.aimsg.model .li { position: relative; padding-left: 16px; }
+.aimsg.model .li::before { content: "•"; position: absolute; left: 3px; color: var(--muted); }
+.aimsg.model b { font-weight: 600; color: #fff; }
+.aimsg.err { align-self: flex-start; color: var(--bad); background: rgba(255, 90, 90, .08); border: 1px solid rgba(255, 90, 90, .35); }
+.aimsg.typing { display: flex; gap: 5px; padding: 15px 16px; }
+.aimsg.typing span { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: tr-pulse 1s ease-in-out infinite; }
+.aimsg.typing span:nth-child(2) { animation-delay: .18s; } .aimsg.typing span:nth-child(3) { animation-delay: .36s; }
+.aihint { color: var(--muted); font-size: 15px; line-height: 1.5; padding: 2px 2px 4px; }
+.aichips { display: flex; flex-direction: column; gap: 8px; }
+.aichip { text-align: left; padding: 12px 14px; border-radius: 16px; font-size: 15px; line-height: 1.35; color: var(--fg); cursor: pointer;
+  background: rgba(255, 255, 255, .06); border: 1px solid var(--line); animation: ai-pop .38s cubic-bezier(.22, 1.25, .4, 1) both; }
+.aichip:active { transform: scale(.98); background: rgba(255, 255, 255, .12); }
+/* строка ввода как в чате Claude: одна скруглённая рамка; сверху вложения и текст, внизу слева «+», справа кнопка отправки */
+.aibox { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px 10px 16px; border-radius: 26px; background: rgba(5, 8, 22, .55); border: 1px solid var(--line); }
+.aibox:focus-within { border-color: rgba(255, 255, 255, .3); }   /* при фокусе рамку подсвечивают бегущие блики (specular.js), поэтому сама рамка не белая */
+.aibox textarea { width: 100%; min-width: 0; resize: none; max-height: 120px; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; font-size: 16px; line-height: 1.4;
+  -webkit-user-select: text; user-select: text; }
+.aitools { display: flex; align-items: center; justify-content: space-between; }
+.aiplus { flex: none; width: 38px; height: 38px; margin-left: -6px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--muted); background: none; border: 0; }
+.aiplus:active { transform: scale(.9); color: #fff; background: rgba(255, 255, 255, .08); }
+.aisend { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #0b0c12;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); border: 0; box-shadow: 0 0 14px rgba(255, 255, 255, .28); }
+.aisend:disabled { opacity: .4; cursor: default; }
+.aisend.idle:not(:disabled) { opacity: .5; box-shadow: none; }
+.aisend:active:not(:disabled) { transform: scale(.92); }
+.aisend svg { width: 20px; height: 20px; }
+.ainote { font-size: 13px; color: var(--bad); }
+.aifiles { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px 0; touch-action: pan-x; }
+.aifile { position: relative; flex: none; }
+.aifile img, .aiattach img { display: block; height: 56px; width: 56px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); }
+.aipdf { display: flex; align-items: center; gap: 6px; height: 56px; max-width: 150px; padding: 0 12px; border-radius: 12px; font-size: 12px; color: var(--muted); background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.aipdf svg { flex: none; width: 20px; height: 20px; }
+.aipdf span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aifilex { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #fff;
+  background: rgba(30, 32, 44, .95); border: 1px solid rgba(255, 255, 255, .3); }
+.aifilex svg { width: 12px; height: 12px; }
+.aiattach { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.aimsg .aitext { white-space: pre-wrap; }
+.aisteps { margin: 0; padding-left: 22px; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.aikey { width: 100%; padding: 15px 16px; border-radius: 18px; outline: none; color: inherit; font: inherit; font-size: 16px; background: rgba(5, 8, 22, .55);
+  border: 1px solid var(--line); -webkit-user-select: text; user-select: text; }
+.aikey:focus { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .18); }
+.aimsgerr { color: var(--bad); font-size: 15px; line-height: 1.4; }
+.sheetbox p.aisafe { font-size: 13px; opacity: .8; }
+.aidel { color: var(--bad); }
+@media (prefers-reduced-motion: reduce) { .aimsg, .aichip { animation: none; } .aimsg.typing span { animation: none; } }
+.aimsg small.aigoogle { display: block; margin-top: 6px; font-size: 12px; line-height: 1.35; opacity: .75; color: var(--muted); }
+.aimsg small.aimeta { display: block; margin-top: 6px; font-size: 11px; opacity: .45; color: var(--muted); }
+/* индикатор «ИИ печатает»: пузырь чуть светлее остальных, чтобы лучше читался */
+.aimsg.typing { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .22); }
+
+/* Уровень размышления ИИ: кнопка рядом с «+» и выезжающие плашки «Быстро / Обычно / Глубоко» (приближение к PillNav из React Bits: pill-плашки, заливка снизу, точка-индикатор) */
+.aibox { position: relative; }
+.aileft { display: flex; align-items: center; gap: 4px; }
+.ailevel { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 11px; border-radius: 999px; cursor: pointer; color: var(--fg); font-size: 14px; font-weight: 500;
+  background: rgba(255, 255, 255, .06); border: 1px solid var(--line); transition: background .2s ease, border-color .2s ease; }
+.ailevel:active { transform: scale(.96); }
+.ailevel[aria-expanded="true"] { background: rgba(255, 255, 255, .13); border-color: rgba(255, 255, 255, .55); }
+.ailevel .aidot { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .7); }
+.aimenu { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 3; max-width: 100%; }
+.aipills { display: inline-flex; gap: 6px; padding: 5px; border-radius: 999px; overflow: hidden; white-space: nowrap; background: rgba(18, 20, 32, .94);
+  border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 12px 32px rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.aipill { position: relative; overflow: hidden; isolation: isolate; height: 36px; padding: 0 18px; border-radius: 999px; cursor: pointer; color: #fff; font-size: 15px; font-weight: 600;
+  background: none; border: 1px solid rgba(255, 255, 255, .22); }
+.aifillc { position: absolute; inset: -1px; z-index: -1; border-radius: inherit; background: #fff; transform: scale(0); transform-origin: 50% 100%;
+  transition: transform .5s cubic-bezier(.215, .61, .355, 1); }
+.aipill:hover .aifillc, .aipill:active .aifillc, .aipill.on .aifillc { transform: scale(1.08); }
+.ailabel { position: relative; transition: color .3s ease; }
+.aipill:hover .ailabel, .aipill:active .ailabel, .aipill.on .ailabel { color: #0b0c12; }
+.aipdot { position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #0b0c12; opacity: 0; transform: scale(0);
+  transition: transform .3s ease .15s, opacity .3s ease .15s; }
+.aipill.on .aipdot { opacity: .55; transform: scale(1); }
+@media (max-width: 340px) { .aipill { padding: 0 12px; font-size: 14px; } .ailevel { padding: 0 11px 0 9px; } }
+@media (prefers-reduced-motion: reduce) { .aifillc, .ailabel, .aipdot, .ailevel { transition: none; } }
+
+/* Строка ввода ИИ: блик по кромке (specular.js, тусклее, чем у карточки) лежит позади содержимого рамки, но поверх её фона */
+.aibox { isolation: isolate; }
+.aibox > .specular-light { z-index: -1; }
+
+/* Название ИИ в окне чата: значок «звёздочки» (как на кнопке вызова ИИ) и слово — оба залиты бегущим градиентом. */
+.aihead .aititle { flex: none; position: relative; isolation: isolate; display: inline-flex; align-items: center; }
+.aititle .gradient-text__inner { position: relative; display: flex; align-items: center; gap: 12px; }
+/* Название «Donald Ai» теперь — перенос GradientText (React Bits): цвета #ffeddd, #FF9FFC, #dbb5ff, вариант flow, 6 с, свечение 0,65. Сам градиент (--gt-gradient) каждый кадр
+   пишет gradientText() в app.js; здесь он только подставляется. Свечение — копия заголовка под основным, размытая (blur .3em, saturate 1.4, непрозрачность .65). */
+.aititle .gradient-text__glow { position: absolute; inset: 0; z-index: -1; filter: blur(.3em) saturate(1.4); opacity: .65; pointer-events: none; user-select: none; }
+.aititle .aispark, .aititle .aiword { background-image: var(--gt-gradient, linear-gradient(90deg, #ffeddd, #FF9FFC, #dbb5ff)); }
+.aititle .aispark { width: 26px; height: 26px; flex: none;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.9' stroke-linejoin='round' stroke-linecap='round'><path d='M10.5 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z'/><path d='M18.2 14.8l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z'/></svg>") center / contain no-repeat; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.9' stroke-linejoin='round' stroke-linecap='round'><path d='M10.5 3.5l1.7 5 5 1.7-5 1.7-1.7 5-1.7-5-5-1.7 5-1.7z'/><path d='M18.2 14.8l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z'/></svg>") center / contain no-repeat; }
+.aititle .aiword { -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; }
+.aihead .aibtns { margin-left: auto; }
+/* «beta» рядом с названием: мелкая, полупрозрачная, у верхнего края слова (не залита градиентом) */
+.aititle .aibeta { align-self: flex-start; margin: 3px 0 0 5px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--fg); opacity: .45; }
+/* иконки в шапке окна ИИ (очистить, ключ, закрыть) — белые */
+.aiicon { color: #fff; }
+
+/* «Закладки»: справа от поиска кнопка «Фильтр» (только на этой вкладке); по нажатию плавно выдвигаются ряды «вид» и «уровень» (slideFavFilters в app.js).
+   Кнопка белая, когда выбран какой-то фильтр (как кнопка «Что учить»). Между рядами 12 px — как прежний отступ экрана, когда ряды стояли отдельно. */
+.invsrow { display: flex; gap: 8px; align-items: stretch; }
+.invsrow .search { flex: 1; min-width: 0; }
+.favfbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 51px; padding: 0; border-radius: 18px; cursor: pointer;   /* квадрат высотой с поле поиска, значок как у «Что учить» на карточке */
+  color: var(--fg); background: rgba(255, 255, 255, .06); border: 1px solid var(--line); transition: background .25s ease, color .25s ease, box-shadow .25s ease; }
+.favfbtn svg { flex: none; }
+.favfbtn.on { color: #0b0c12; border-color: transparent; background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%); box-shadow: 0 0 14px rgba(255, 255, 255, .35); }
+.favfilters { display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .favfbtn { transition: none; } }
+
+/* Кнопки-фильтры («Словарь», «Закладки»): белая заливка выбранной растёт кругом из центра, как у активной кнопки нижней панели (.tabbtn::before);
+   у прежней выбранной так же плавно сжимается. Заливка — слой позади текста (isolation + z-index −1), цвета и свечение прежние. */
+.dkind { position: relative; isolation: isolate; transition: color .3s ease, box-shadow .4s ease, border-color .3s ease; }
+.dkind::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  clip-path: circle(0% at 50% 50%); opacity: 0; transition: clip-path .4s cubic-bezier(.3, .7, .2, 1), opacity .3s ease; }
+.dkind.on { background: rgba(255, 255, 255, .06); }
+.dkind.on::before { clip-path: circle(80% at 50% 50%); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .dkind, .dkind::before { transition: none; } }
+
+/* «Что учить» (фильтр карточек): белая заливка выбранной кнопки растёт кругом из центра, как у нижней панели и фильтров «Инвентаря»;
+   у снятой — плавно сжимается. Окно перестраивается при каждом нажатии, поэтому .on у изменившихся кнопок ставит openModes кадром позже. */
+.kindgrid .btn { position: relative; isolation: isolate; transition: transform .08s, filter .15s, color .3s ease, box-shadow .4s ease, border-color .3s ease; }
+.kindgrid .btn::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, #f7f8fa 0%, #dfe1e6 55%, #c3c6ce 100%);
+  clip-path: circle(0% at 50% 50%); opacity: 0; transition: clip-path .4s cubic-bezier(.3, .7, .2, 1), opacity .3s ease; }
+.kindgrid .btn.on { background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .04)); }
+.kindgrid .btn.on::before { clip-path: circle(80% at 50% 50%); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .kindgrid .btn, .kindgrid .btn::before { transition: none; } }
+
+/* «Я знал» на повторении — четвёртой, после «Легко · Нормально · Трудно» (в разметке кнопка стоит первой — для «Уже знал» на новой карточке) */
+#knownBtn:not(.primary) { order: 1; }
+/* четыре оценки на повторении («Легко · Нормально / Трудно · Я знал») — сетка 2×2 одинаковых кнопок (класс ставит app.js) */
+#actions.grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#actions.grid4 .btn { padding-left: 8px; padding-right: 8px; }
+
+/* Уровень на карточке (левый нижний угол, напротив «Что учить»): «Ур. 5» и полоска опыта. Полоска зелёная с градиентом, как у цели дня, только в зелёный */
+.row.bottom { justify-content: space-between; align-items: flex-end; }
+.lvlbtn { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 6px 4px 8px 2px; background: none; border: 0;
+  color: var(--muted); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lvltext { font-size: 15px; line-height: 1; }
+.lvltext b { display: inline-block; font-weight: 600; color: #8fe0ad; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, rgba(214, 255, 228, .98) 25%, #4cc479);   /* строение как у «20/20» (сверху вниз), цвета — зелёные, как у полоски уровня */
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: .22px rgba(143, 224, 173, .85); }   /* «толще», чем полужирный: жирного файла шрифта нет — утолщено обводкой (выбор пользователя) */
+.lvlbtn .track, .lvlpanel .track { width: 112px; height: 5px; overflow: visible; }
+.lvlpanel .track { width: 100%; height: 8px; }
+.lvlbtn .track i, .lvlpanel .track i { background: linear-gradient(90deg, #fff 0%, rgba(214, 255, 228, .98) var(--s1, 15%), rgba(95, 208, 138, .95) 70%, #4cc479 100%) left / 112px 100% no-repeat;
+  box-shadow: 0 0 8px rgba(95, 208, 138, .5); transition: width .4s cubic-bezier(.22, 1, .36, 1); }
+.lvlbtn .track i.reset { transition: width .5s ease-in-out; }
+/* новый уровень: полоска вспыхивает зелёным, число «выскакивает» */
+.lvlbtn.lvlup .track i { animation: lvl-glow .9s ease-out; }
+@keyframes lvl-glow { 0%, 100% { box-shadow: 0 0 8px rgba(95, 208, 138, .5); } 45% { box-shadow: 0 0 16px 3px rgba(95, 208, 138, .95), 0 0 30px 6px rgba(95, 208, 138, .45); } }
+.lvlbtn.bump .lvltext b { animation: lvl-bump .6s cubic-bezier(.3, 1.6, .5, 1); color: var(--ok); background: none; -webkit-text-fill-color: currentColor; text-shadow: 0 0 10px rgba(95, 208, 138, .7); }
+@keyframes lvl-bump { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.35); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .lvlbtn .track i { transition: none; } }
+/* экран «Уровень» */
+.lvlhead { display: flex; align-items: baseline; gap: 8px; }
+.lvlhead b { font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+/* «+1 exp» за каждый верный ответ: всплывает справа от «Ур. N», поднимается и тает */
+.lvltext { position: relative; }
+.lvlgain { position: absolute; left: 100%; top: -1px; margin-left: 7px; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--ok);
+  text-shadow: 0 0 8px rgba(95, 208, 138, .7); pointer-events: none; animation: lvl-gain 1.2s ease-out forwards; }
+@keyframes lvl-gain { 0% { opacity: 0; transform: translateY(4px) scale(.8); } 18% { opacity: 1; transform: translateY(0) scale(1.08); }
+  70% { opacity: 1; transform: translateY(-4px) scale(1); } 100% { opacity: 0; transform: translateY(-10px); } }
+
+/* «Больше»: у «Уровня» красная точка, когда с прошлого захода на экран «Уровень» вырос уровень; пока она горит, двойная стрелка раз в 5 с дважды подпрыгивает вверх (как стрелка «Прогресса») */
+#moreBody .tcell.alert[data-go="lvl"] .mico svg { animation: lvl-hop 5s ease-in-out .8s infinite; }
+@keyframes lvl-hop { 0%, 10%, 20%, 100% { transform: translateY(0); } 5%, 15% { transform: translateY(-3.6px); } }
+@media (prefers-reduced-motion: reduce) { #moreBody .tcell.alert[data-go="lvl"] .mico svg { animation: none; } }
+/* экран «Уровень»: зелёная «таблетка» +N (уровней или xp) в углу, как на плитках «Прогресса»; через 3 с тает */
+.lvlpanel { position: relative; }
+.lvlpanel > .delta { position: absolute; top: 14px; right: 14px; display: flex; align-items: center; gap: 2px; padding: 3px 8px 3px 5px;
+  border-radius: 999px; background: rgba(0, 0, 0, .3); font-size: 12px; font-weight: 600; font-style: normal; font-variant-numeric: tabular-nums; line-height: 1;
+  color: var(--ok); box-shadow: 0 0 10px rgba(80, 220, 140, .28); }
+.lvlpanel > .delta.go { animation: delta-pop .5s cubic-bezier(.3, 1.4, .5, 1) .15s both; }
+.lvlpanel > .delta.out { animation: delta-out .45s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .lvlpanel > .delta.go { animation: none; } .lvlpanel > .delta.out { animation: none; opacity: 0; } }
+/* лёгкое свечение у полосок, как у цели дня и таймера: в «Достижениях» — белое, у уровня — зелёное чуть ярче */
+.achprog .track { overflow: visible; }
+.achprog .track i { box-shadow: 0 0 8px rgba(255, 255, 255, .5); }
+.lvlbtn .track i, .lvlpanel .track i { box-shadow: 0 0 9px rgba(95, 208, 138, .6); }
+
+/* экран «Уровень», новый уровень: число светится зелёным ~3 с и плавно возвращается к белому; «таблетка» светится ярче и тает дольше (1 с) */
+.lvlhead b.glow { animation: lvl-num-glow 3.4s ease-in-out; }
+@keyframes lvl-num-glow { 0% { color: var(--fg); text-shadow: none; } 15%, 65% { color: var(--ok); text-shadow: 0 0 14px rgba(95, 208, 138, .8), 0 0 28px rgba(95, 208, 138, .4); }
+  100% { color: var(--fg); text-shadow: 0 0 0 rgba(95, 208, 138, 0); } }
+.lvlpanel > .delta { box-shadow: 0 0 14px rgba(80, 220, 140, .5); text-shadow: 0 0 8px rgba(95, 208, 138, .7); }
+.lvlpanel > .delta.out { animation: delta-out 1s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .lvlhead b.glow { animation: none; } }
+/* анимация нового уровня на экране «Уровень» на ~23% быстрее: свечение 2,6 с; число — inline-block, чтобы уезжать вверх/вниз */
+.lvlhead b { display: inline-block; }
+.lvlhead b.glow { animation: lvl-num-glow 2.6s ease-in-out; }
+
+/* «Ассоциации» (Больше → Ассоциации): слово, эмодзи, «звучит как», сценка с подсвеченным созвучием */
+.acard { gap: 14px; }
+.aword { display: flex; align-items: center; gap: 14px; }
+.aemoji { font-size: 44px; line-height: 1; flex: none; }
+.aen { font-size: 28px; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.aru { font-size: 16px; margin-top: 4px; }
+.asound { font-size: 15px; color: var(--muted); }
+.aassoc { display: flex; flex-direction: column; gap: 8px; padding: 14px 15px; border-radius: 18px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); }
+.gamecard .astory, .astory { margin: 0; font-size: 17px; line-height: 1.5; color: var(--fg); }
+.astory b { font-weight: 600; }
+.akey { background: rgba(255, 255, 255, .15); color: #fff; font-weight: 600; padding: 1px 6px; margin: 0 1px; border-radius: 8px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }   /* созвучие — светлая «плашка-маркер»; смысл — просто жирным */
+.alabel { font-size: 13px; color: var(--muted); }
+.alink { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.aown { width: 100%; resize: none; background: rgba(5, 8, 22, .55); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: var(--fg); font: inherit; font-size: 16px; line-height: 1.4; }
+.aown:focus { outline: none; border-color: #fff; }
+.arow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.akind { font-size: 12.5px; margin-top: 3px; }
+
+/* «Ассоциации»: полоска прогресса — с лёгким свечением, как у таймера (обрезку снимаем); список «Все слова» — как строки «Инвентаря» */
+.acard .track { overflow: visible; }
+.acard .track i { box-shadow: 0 0 8px rgba(255, 255, 255, .55); }
+.alist { margin-top: 12px; }
+.alist .item { cursor: pointer; }
+.alist[data-animated] .item:not([data-state]) { opacity: 0; }
+@media (hover: hover) { .alist .item:hover { filter: brightness(1.12); } }
+.alist .item:active { filter: brightness(.85); }
+.anone { text-align: center; padding: 18px 0; }
+.axpgain { display: inline-block; margin-left: 8px; font-size: 13px; font-weight: 600; color: var(--ok); text-shadow: 0 0 8px rgba(95, 208, 138, .7);
+  pointer-events: none; animation: lvl-gain 1.2s ease-out .25s both; }   /* «+10 xp» в «Ассоциациях»: та же анимация, что у уровня на карточке */
+
+/* «Ассоциации»: главная кнопка пониже и ряд из трёх плиток, как блоки в «Больше» */
+.gamecard .btn.amain { padding: 15px 24px; font-size: 18px; }
+.agrid { margin-top: 10px; }
+.agrid .tcell { position: relative; justify-content: center; gap: 6px; padding: 14px 4px 12px; }
+.agrid .tcell .mico { width: 44px; height: 44px; border-radius: 14px; }
+.agrid .tcell .tname { font-size: 14px; }
+.agrid .tcell .tstat { font-size: 11.5px; line-height: 1.25; margin-top: -2px; }
+.agrid .tcell:disabled { opacity: .45; cursor: default; }
+@media (max-width: 340px) { .agrid .tcell .tname { font-size: 12px; } .agrid .tcell .tstat { font-size: 11px; } }
+
+/* «Учебник» (Грамматика и Времена новых языков): процент у темы и строки примеров */
+.bookpct { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+.bookpct.done { color: var(--ok); text-shadow: 0 0 8px rgba(95, 208, 138, .45); }
+.bookrow { padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, .07); }
+.tcard .tmean { margin: 0; line-height: 1.45; }
